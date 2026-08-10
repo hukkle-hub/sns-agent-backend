@@ -896,18 +896,22 @@ const STUDIO_KEYS={
 };
 function ensureStudioDaily(studio,target){
   if(!STUDIO_KEYS[studio]) return [];
-  DB.studioQueue=DB.studioQueue||[];const day=kstDay(),want=Math.max(3,Math.min(5,+target||3));
-  const today=DB.studioQueue.filter(x=>x.studio===studio&&x.day===day);if(today.length>=want)return today.slice(0,want);
-  const keys=STUDIO_KEYS[studio],history=DB.studioQueue.filter(x=>x.studio===studio),lastUsed={};
+  DB.studioQueue=DB.studioQueue||[];const day=kstDay(),want=Math.max(1,Math.min(3,+target||1));
+  const history=DB.studioQueue.filter(x=>x.studio===studio),unique=new Set();let changed=false;history.forEach(x=>{const k=String(x.key||"").trim().toLowerCase();if(unique.has(k)&&x.status!=="completed"&&x.status!=="duplicate"){x.status="duplicate";changed=true;}else unique.add(k);});
+  const open=history.filter(x=>x.status!=="completed"&&x.status!=="duplicate");if(open.length){if(changed)saveDB();return open.slice(0,1);}
+  const rawToday=history.filter(x=>x.day===day&&x.status!=="duplicate"),today=rawToday;if(today.length>=want){if(changed)saveDB();return [];}
+  const keys=STUDIO_KEYS[studio],lastUsed={};
   history.forEach((x,i)=>{if(keys.includes(x.key))lastUsed[x.key]=i;});
-  const chosen=new Set(today.map(x=>x.key));
-  for(let i=today.length;i<want;i++){
+  // 두 스튜디오 모두 완료·대기 이력이 있는 소재는 다시 큐에 넣지 않는다.
+  const chosen=new Set(history.map(x=>x.key));
+  for(let i=today.length;i<Math.min(want,today.length+1);i++){
     const key=keys.filter(x=>!chosen.has(x)).sort((a,b)=>(lastUsed[a]??-1)-(lastUsed[b]??-1))[0];
     if(!key)break;
-    DB.studioQueue.push({id:studio+"_"+day.replace(/-/g,"")+"_"+i,studio,key,day,at:Date.now(),status:"draft-ready",automatic:true});
+    const slot=rawToday.length+(i-today.length);
+    DB.studioQueue.push({id:studio+"_"+day.replace(/-/g,"")+"_"+slot,studio,key,day,at:Date.now(),status:"draft-ready",automatic:true});
     chosen.add(key);lastUsed[key]=history.length+i;
   }
-  DB.studioQueue=DB.studioQueue.slice(-120);saveDB();return DB.studioQueue.filter(x=>x.studio===studio&&x.day===day).slice(0,want);
+  DB.studioQueue=DB.studioQueue.slice(-120);saveDB();const out=[],seen=new Set();DB.studioQueue.filter(x=>x.studio===studio&&x.status!=="completed"&&x.status!=="duplicate").forEach(x=>{if(!seen.has(x.key)){out.push(x);seen.add(x.key);}});return out.slice(0,1);
 }
 let runningMeetings = 0;
 
@@ -1270,7 +1274,16 @@ app.get("/api/calendar", (req,res)=>{
 // 두 전용 스튜디오의 무료 일일 제작안 대기열. 영상 렌더링은 접속한 브라우저가 이어서 수행한다.
 app.post("/api/studio/run", (req,res)=>{
   const b=req.body||{},studio=b.studio==="dark"?"dark":"korean";
+  const completed=new Set((Array.isArray(b.completedKeys)?b.completedKeys:[]).map(x=>String(x||"").trim().toLowerCase()));
+  let changed=false;(DB.studioQueue||[]).forEach(x=>{if(x.studio===studio&&completed.has(String(x.key||"").trim().toLowerCase())&&x.status!=="completed"){x.status="completed";x.completedAt=Date.now();changed=true;}});
+  completed.forEach(key=>{const official=STUDIO_KEYS[studio].find(x=>String(x).trim().toLowerCase()===key);if(official&&!(DB.studioQueue||[]).some(x=>x.studio===studio&&String(x.key||"").trim().toLowerCase()===key)){DB.studioQueue.push({id:studio+"_completed_"+Date.now()+"_"+DB.studioQueue.length,studio,key:official,day:kstDay(),at:Date.now(),status:"completed",completedAt:Date.now(),automatic:false});changed=true;}});
+  if(changed)saveDB();
   res.json({ok:true,studio,queue:ensureStudioDaily(studio,b.dailyTarget)});
+});
+app.post("/api/studio/complete",(req,res)=>{
+  const b=req.body||{},studio=b.studio==="dark"?"dark":"korean",key=String(b.key||"").trim().toLowerCase();let changed=0;
+  (DB.studioQueue||[]).forEach(x=>{if(x.studio===studio&&((b.id&&x.id===b.id)||(key&&String(x.key||"").trim().toLowerCase()===key))){x.status="completed";x.completedAt=Date.now();changed++;}});
+  if(changed)saveDB();res.json({ok:true,completed:changed,queue:ensureStudioDaily(studio,b.dailyTarget)});
 });
 app.get("/api/studio/queue", (req,res)=>res.json((DB.studioQueue||[]).slice(-120)));
 
