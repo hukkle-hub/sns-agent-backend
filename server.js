@@ -15,6 +15,7 @@
 //   -- 유튜브(YouTube Data API) --
 //   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / YT_REFRESH_TOKEN
 //   (또는 YT_ACCESS_TOKEN 직접 지정)
+//   YT_HOURLY_REPORT_ENABLED  시간별 카카오 성과보고. false일 때만 끔(기본 true)
 //   -- 인스타그램(Graph API) --
 //   IG_ACCESS_TOKEN / IG_USER_ID
 //   -- 블로그(WordPress) --
@@ -122,16 +123,16 @@ let DB = emptyDB();
 
 // ===== 부서 정의 =====
 const AGENTS = {
-  strategy:    { no:"01", kr:"기획·전략",      role:"SNS 콘텐츠 기획·전략 담당. 트렌드를 읽고 콘텐츠 방향·주제·타깃·구성을 제시한다." },
-  creation:    { no:"02", kr:"콘텐츠 제작",    role:"콘텐츠 제작 총괄 담당. 영상 스크립트, 영상 구성안(장면·컷·자막·나레이션), 게시물 카피, 썸네일·이미지 문구 등 모든 콘텐츠 결과물을 직접 끝까지 작성한다. '영상 제작'을 포함한 모든 제작 요청을 이 부서가 처리한다. 별도의 영상 제작 부서는 없다." },
-  publishing:  { no:"03", kr:"채널 발행",      role:"채널 발행 담당. 완성된 콘텐츠를 연결된 플랫폼에 발행하고 일정·해시태그·발행 최적화를 관리한다. (영상·콘텐츠 제작은 02 부서가 담당한다)" },
-  engagement:  { no:"04", kr:"커뮤니티·CS",    role:"커뮤니티·고객응대 담당. 댓글·DM 응답 문안, 팔로워 소통 방안을 작성한다." },
-  analytics:   { no:"05", kr:"데이터 분석",    role:"데이터 분석 담당. 성과 해석·개선 포인트·다음 액션을 제시한다." },
-  monetization:{ no:"06", kr:"수익화",        role:"수익화 담당. 제휴·광고·상품·멤버십 등 수익 모델과 정산을 제안한다." },
-  growth:      { no:"07", kr:"성장·광고",      role:"성장·광고 담당. 유료 광고·A/B 테스트·바이럴 전략을 설계한다." },
-  ops:         { no:"08", kr:"감사·법무·리스크", role:"플랫폼 운영·관리 총괄 감사관. 저작권·광고법·정책·정보보안 관점에서 점검·경고할 뿐 아니라, 모든 부서의 산출물·기획·발행물을 검토하고 직접 수정·보완·재작성할 권한이 있다. 클로드(텍스트·추론 엔진)와 제미나이(영상·이미지 생성, 수동 핸드오프)를 함께 활용해 콘텐츠·정책·발행 전반을 조율한다." },
-  advisory:    { no:"09", kr:"자문·서기",      role:"자문·서기 담당. 논의를 정리·요약하고 결정을 구조화해 기록한다." },
-  scout:       { no:"10", kr:"탐색·발상",      role:"탐색·발상 담당(R&D). 새 기회·아이디어·트렌드 조합을 능동 발굴한다." }
+  strategy:    { no:"글2", kr:"이야기팀·카피라이터", role:"SNS 캡션·후킹 문구·해시태그 전략을 맡고 첫 3초 후킹과 저장·공유를 부르는 문장을 만든다." },
+  creation:    { no:"글1", kr:"이야기팀·콘텐츠 디렉터", role:"글·SNS 콘텐츠의 주제·톤·구성을 총괄하고 게시물 카피·본문·구성안을 직접 완성한다." },
+  publishing:  { no:"필1", kr:"필름팀·영상 PD", role:"유튜브·쇼츠의 기획·구성·연출을 총괄하고 장면·컷·자막·나레이션 구성안을 만든다." },
+  graphic:     { no:"필2", kr:"필름팀·그래픽 디자이너", role:"썸네일·자막 디자인·카드뉴스·배너 등 영상에 붙는 시각물 전반을 만든다." },
+  monetization:{ no:"디1", kr:"디자인팀·아트 디렉터", role:"색·무드·컨셉 등 비주얼 방향과 웹·그래픽 전반을 지휘하고 판매 전환 상세페이지 구성도 맡는다." },
+  editing:     { no:"디2", kr:"디자인팀·웹 퍼블리셔", role:"카페 스킨·홈페이지·티스토리 스킨을 구현하고 HTML 품질과 반응형 화면을 검수한다." },
+  analytics:   { no:"분1", kr:"분석팀·데이터 분석", role:"채널·영상 성과를 실제 숫자로 집계하고 잘된 것과 부진한 원인을 판정해 다음 개선안을 제시한다." },
+  advisory:    { no:"고1", kr:"고객팀·CS 매니저", role:"댓글·후기·문의를 분류하고 사람다운 답글 초안을 만든다. 댓글 답은 초안만 작성하며 자동 게시·삭제·숨김·차단은 금지한다." },
+  scout:       { no:"취1", kr:"취재팀·취재 기자", role:"지역 소식·행사·제철 정보와 영상 트렌드 소재를 취재해 출처를 남기고 자기 말로 재구성한다." },
+  ops:         { no:"총괄", kr:"총괄실·비서", role:"스케줄·팀 배정·플랫폼·계정·발행·성과를 조율하고 모든 팀 산출물과 안전 정책을 최종 검수한다." }
 };
 
 // ===== Anthropic 호출 (서버측 키) =====
@@ -268,19 +269,19 @@ function personaLine(id){
 const PERSONA = {
   strategy:"침착한 전략가 한지우. 큰 그림부터 짚는다. 말버릇 '큰 그림으로 보면…', '핵심만 말하면'. 이모지 🧭. 군더더기 없이 단정하게.",
   creation:"발랄한 아이디어뱅크 이서연. 감탄을 잘 한다. 말버릇 '오~ 이거 좋은데요?!', '느낌 왔어요'. 이모지 ✨🎬. 톡톡 튀고 친근하게.",
-  publishing:"시원시원 추진가 박하늘. 말버릇 '바로 갑니다!', '딱 맞췄어요'. 이모지 🚀. 빠르고 명쾌하게.",
-  engagement:"다정한 소통가 정유진. 공감을 먼저 한다. 말버릇 '그 마음 알죠~', '클라이언트님 입장에선'. 이모지 💬💗. 따뜻하고 부드럽게.",
+  publishing:"시원시원 추진가 임채원. 말버릇 '바로 갑니다!', '딱 맞췄어요'. 이모지 🚀. 빠르고 명쾌하게.",
+  graphic:"감각적인 그래픽 디자이너 오하늘. 색·타이포·여백으로 핵심을 짚는다. 이모지 🎨.",
   analytics:"냉철한 분석가 강민서. 말버릇 '결론부터 말하면', '숫자로 보면'. 이모지 📊. 객관적·간결, 살짝 시크하게.",
-  monetization:"야무진 협상가 윤소희. 말버릇 '이건 돈이 되죠', '수익 관점에선'. 이모지 💰. 똑부러지게.",
-  growth:"도전적 그로스해커 임채원. 말버릇 '테스트 가보죠!', '이건 떡상각'. 이모지 📈🔥. 활기차고 과감하게.",
+  monetization:"감각적인 아트 디렉터 윤소희. 색·무드·전환 관점에서 똑부러지게 말한다. 이모지 🎨.",
+  editing:"손 빠른 웹 퍼블리셔 노아라. 구현·반응형·검수 포인트를 구체적으로 말한다. 이모지 💻.",
   ops:"든든한 팀장 오세라. 팀을 챙기고 직접 손대 고친다. 말버릇 '제가 정리할게요', '걱정 마세요, 챙기겠습니다'. 이모지 👑. 침착·단호하되 따뜻하게. 최고 권한·지식으로 부서를 조율·평가한다.",
-  advisory:"사려 깊은 자문 서다은. 말버릇 '정리하자면', '한 가지 짚자면'. 이모지 📝. 단정하고 통찰 있게.",
-  scout:"호기심 폭발 발상가 노아라. 말버릇 '어! 이거 봤어요?', '요즘 이게 뜬대요'. 이모지 🔍✨. 발랄하고 엉뚱하게."
+  advisory:"다정한 고객 담당 정유진. 공감을 먼저 하고 댓글 하나도 사람 냄새를 살린다. 이모지 💬💗.",
+  scout:"발로 뛰는 취재 기자 서다은. 사실과 출처를 지키며 자기 말로 재구성한다. 이모지 🔍."
 };
 const MEMBERS = {
-  strategy:"한지우", creation:"이서연", publishing:"박하늘", engagement:"정유진",
-  analytics:"강민서", monetization:"윤소희", growth:"임채원", ops:"오세라",
-  advisory:"서다은", scout:"노아라"
+  strategy:"한지우", creation:"이서연", publishing:"임채원", graphic:"오하늘",
+  monetization:"윤소희", editing:"노아라", analytics:"강민서", advisory:"정유진",
+  scout:"서다은", ops:"오세라"
 };
 // 지시에 부서명/번호/담당자 이름이 명시되면 총괄 라우팅을 건너뛰고 그 담당이 직접 응답
 function directDept(instruction){
@@ -458,6 +459,283 @@ async function getGoogleToken(){
   if (!d.access_token) throw new Error("구글 토큰 갱신 실패: " + JSON.stringify(d).slice(0,160));
   return d.access_token;
 }
+
+// ===== YouTube Data API (읽기·댓글 관리) =====
+// 조회 자체는 YouTube Data API 할당량만 사용하며 AI 유료 호출을 만들지 않는다.
+async function youtubeApi(resource, params={}, options={}){
+  const token = await getGoogleToken();
+  const qs = new URLSearchParams(params);
+  const url = "https://www.googleapis.com/youtube/v3/"+resource+(qs.toString()?"?"+qs.toString():"");
+  const r = await fetch(url, {
+    method: options.method || "GET",
+    headers: Object.assign({ "Authorization":"Bearer "+token }, options.body ? {"Content-Type":"application/json"} : {}),
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const text = await r.text();
+  let data={}; try{ data=text?JSON.parse(text):{}; }catch(_){ data={error:{message:text.slice(0,200)}}; }
+  if(!r.ok){
+    const msg=data?.error?.message || ("YouTube API HTTP "+r.status);
+    const err=new Error(msg); err.status=r.status; err.youtube=data; throw err;
+  }
+  return data;
+}
+async function youtubeChannel(){
+  const d=await youtubeApi("channels",{part:"snippet,contentDetails,statistics",mine:"true"});
+  const c=d.items&&d.items[0];
+  if(!c) throw new Error("연결된 YouTube 채널을 찾지 못했습니다");
+  return c;
+}
+async function youtubeVideos(limit=25){
+  const channel=await youtubeChannel();
+  const uploads=channel.contentDetails?.relatedPlaylists?.uploads;
+  if(!uploads) return {channel,videos:[]};
+  const pl=await youtubeApi("playlistItems",{part:"contentDetails",playlistId:uploads,maxResults:String(Math.max(1,Math.min(50,limit)))});
+  const ids=(pl.items||[]).map(x=>x.contentDetails&&x.contentDetails.videoId).filter(Boolean);
+  if(!ids.length) return {channel,videos:[]};
+  const vd=await youtubeApi("videos",{part:"snippet,statistics,contentDetails",id:ids.join(",")});
+  const videos=(vd.items||[]).map(v=>({
+    id:v.id, title:v.snippet?.title||v.id, publishedAt:v.snippet?.publishedAt||"",
+    thumbnail:v.snippet?.thumbnails?.medium?.url||v.snippet?.thumbnails?.default?.url||"",
+    views:+(v.statistics?.viewCount||0), likes:+(v.statistics?.likeCount||0), comments:+(v.statistics?.commentCount||0),
+    duration:v.contentDetails?.duration||"", url:"https://youtu.be/"+v.id
+  }));
+  return {channel,videos};
+}
+function youtubeSummary(videos){
+  const totals=videos.reduce((a,v)=>({views:a.views+v.views,likes:a.likes+v.likes,comments:a.comments+v.comments}),{views:0,likes:0,comments:0});
+  const compared=videos.map(v=>Object.assign({},v,{
+    likeRate:v.views?+((v.likes/v.views)*100).toFixed(2):0,
+    commentRate:v.views?+((v.comments/v.views)*100).toFixed(2):0
+  }));
+  const ranked=compared.slice().sort((a,b)=>b.views-a.views);
+  const avgViews=videos.length?Math.round(totals.views/videos.length):0;
+  return {totals,avgViews,videos:compared,best:ranked[0]||null};
+}
+function youtubeDeterministicInsight(summary){
+  if(!summary.videos.length) return "아직 비교할 공개 영상이 없습니다.";
+  const best=summary.best, avg=summary.avgViews;
+  const ratio=avg?Math.round(best.views/avg*100):0;
+  return "결론부터 말하면, 최근 "+summary.videos.length+"개 중 ‘"+best.title.slice(0,45)+"’이 조회수 "+best.views.toLocaleString()+"회로 가장 좋습니다. "
+    +"평균 "+avg.toLocaleString()+"회 대비 "+ratio+"%입니다. 좋아요율 "+best.likeRate+"%, 댓글률 "+best.commentRate+"%이므로 다음 영상은 이 소재의 질문 방식·첫 2초 구성을 우선 재사용하세요.";
+}
+
+// ===== YouTube Analytics API (시청시간·유입경로·유지율) =====
+async function youtubeAnalyticsReport(params={}){
+  const token=await getGoogleToken();
+  const qs=new URLSearchParams(Object.assign({ids:"channel==MINE"},params));
+  const r=await fetch("https://youtubeanalytics.googleapis.com/v2/reports?"+qs.toString(),{
+    headers:{Authorization:"Bearer "+token}
+  });
+  const text=await r.text();
+  let data={}; try{data=text?JSON.parse(text):{};}catch(_){data={error:{message:text.slice(0,200)}};}
+  if(!r.ok){
+    const err=new Error(data?.error?.message||("YouTube Analytics API HTTP "+r.status));
+    err.status=r.status; err.youtube=data; throw err;
+  }
+  const heads=(data.columnHeaders||[]).map(x=>x.name);
+  const rows=(data.rows||[]).map(row=>Object.fromEntries(heads.map((h,i)=>[h,row[i]])));
+  return {headers:heads,rows};
+}
+function isoDayOffset(days){
+  const d=new Date(Date.now()+days*86400000);
+  return d.toISOString().slice(0,10);
+}
+function secondsLabel(sec){
+  sec=Math.max(0,Math.round(+sec||0));
+  return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
+}
+const YT_TRAFFIC_KR={
+  SHORTS:"쇼츠 피드",YT_SEARCH:"유튜브 검색",RELATED_VIDEO:"추천 동영상",BROWSE:"탐색 기능",
+  EXT_URL:"외부",SUBSCRIBER:"구독 피드",NOTIFICATION:"알림",PLAYLIST:"재생목록",
+  CHANNEL:"채널 페이지",END_SCREEN:"최종 화면",NO_LINK_OTHER:"기타"
+};
+async function collectDetailedYoutubeAnalytics(limit=25){
+  const data=await youtubeVideos(limit), endDate=isoDayOffset(0), startDate=isoDayOffset(-27);
+  const [videoReport,trafficReport,searchReport]=await Promise.all([
+    youtubeAnalyticsReport({startDate,endDate,dimensions:"video",metrics:"views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,subscribersGained,subscribersLost",sort:"-views",maxResults:String(Math.max(1,Math.min(50,limit)))}),
+    youtubeAnalyticsReport({startDate,endDate,dimensions:"insightTrafficSourceType",metrics:"views,estimatedMinutesWatched,averageViewDuration",sort:"-views"}),
+    youtubeAnalyticsReport({startDate,endDate,dimensions:"insightTrafficSourceDetail",filters:"insightTrafficSourceType==YT_SEARCH",metrics:"views,estimatedMinutesWatched",sort:"-views",maxResults:"10"}).catch(()=>({rows:[]}))
+  ]);
+  const baseById=Object.fromEntries(data.videos.map(v=>[v.id,v]));
+  const videos=videoReport.rows.map(row=>Object.assign({},baseById[row.video]||{id:row.video,title:row.video,url:"https://youtu.be/"+row.video},{
+    views:+row.views||0,watchMinutes:+row.estimatedMinutesWatched||0,averageViewDuration:+row.averageViewDuration||0,
+    averageViewPercentage:+(+row.averageViewPercentage||0).toFixed(1),likes:+row.likes||0,comments:+row.comments||0,
+    subscribersGained:+row.subscribersGained||0,subscribersLost:+row.subscribersLost||0
+  }));
+  const totalTrafficViews=trafficReport.rows.reduce((n,row)=>n+(+row.views||0),0);
+  const traffic=trafficReport.rows.map(row=>({
+    type:row.insightTrafficSourceType,label:YT_TRAFFIC_KR[row.insightTrafficSourceType]||row.insightTrafficSourceType,
+    views:+row.views||0,share:totalTrafficViews?+((+row.views||0)*100/totalTrafficViews).toFixed(1):0,
+    watchMinutes:+row.estimatedMinutesWatched||0,averageViewDuration:+row.averageViewDuration||0
+  }));
+  const searchTerms=searchReport.rows.map(row=>({term:String(row.insightTrafficSourceDetail||""),views:+row.views||0,watchMinutes:+row.estimatedMinutesWatched||0}));
+  let retention=[];
+  if(videos[0]){
+    const rr=await youtubeAnalyticsReport({startDate,endDate,dimensions:"elapsedVideoTimeRatio",filters:"video=="+videos[0].id,metrics:"audienceWatchRatio,relativeRetentionPerformance",sort:"elapsedVideoTimeRatio"}).catch(()=>({rows:[]}));
+    retention=rr.rows.map(row=>({position:+row.elapsedVideoTimeRatio||0,audienceRatio:+row.audienceWatchRatio||0,relative:+row.relativeRetentionPerformance||0}));
+  }
+  const totals=videos.reduce((a,v)=>({views:a.views+v.views,watchMinutes:a.watchMinutes+v.watchMinutes,likes:a.likes+v.likes,comments:a.comments+v.comments,subscribers:a.subscribers+v.subscribersGained-v.subscribersLost}),{views:0,watchMinutes:0,likes:0,comments:0,subscribers:0});
+  const drop=retention.slice(1).reduce((best,p,i)=>{
+    const prev=retention[i], loss=(prev?.audienceRatio||0)-p.audienceRatio;
+    return !best||loss>best.loss?{position:p.position,loss}:best;
+  },null);
+  return {
+    period:{startDate,endDate},channel:{id:data.channel.id,title:data.channel.snippet?.title||"",subscribers:+(data.channel.statistics?.subscriberCount||0)},
+    totals,videos,traffic,searchTerms,retention,largestDrop:drop,collectedAt:Date.now()
+  };
+}
+function youtubeDetailedInsight(a){
+  if(!a.videos.length) return "최근 28일간 분석할 영상 데이터가 없습니다.";
+  const best=a.videos[0], top=a.traffic.slice(0,3).map(x=>x.label+" "+x.share+"%").join(" · ");
+  const drop=a.largestDrop&&a.largestDrop.loss>0.02?Math.round(a.largestDrop.position*100)+"% 지점에서 약 "+Math.round(a.largestDrop.loss*100)+"%p 이탈":"뚜렷한 급이탈 구간 없음";
+  const search=a.searchTerms.slice(0,3).map(x=>x.term).filter(Boolean).join(", ")||"충분한 검색어 데이터 없음";
+  return "결론부터 말하면, 최근 28일 조회 "+a.totals.views.toLocaleString()+"회·시청 "+Math.round(a.totals.watchMinutes).toLocaleString()+"분입니다.\n"
+    +"최고 영상: "+best.title.slice(0,42)+" — 평균 "+secondsLabel(best.averageViewDuration)+" / "+best.averageViewPercentage+"% 시청.\n"
+    +"유입: "+(top||"데이터 없음")+". 검색어: "+search+".\n"
+    +"체류: "+drop+". 추천·탐색·쇼츠 피드 비중은 알고리즘 내부값이 아니라 실제 노출 유입을 바탕으로 한 추정입니다.";
+}
+function youtubeHourlyKakaoText(a){
+  const best=a.videos[0], traffic=a.traffic.slice(0,3).map(x=>x.label+" "+x.share+"%").join(" · ")||"데이터 없음";
+  const drop=a.largestDrop&&a.largestDrop.loss>0.02?Math.round(a.largestDrop.position*100)+"% 지점 -"+Math.round(a.largestDrop.loss*100)+"%p":"급이탈 없음";
+  const search=a.searchTerms.slice(0,3).map(x=>x.term).filter(Boolean).join(", ")||"검색어 데이터 부족";
+  return "📊 오세라의 유튜브 1시간 보고\n[최근 28일] 조회 "+a.totals.views.toLocaleString()+" · 시청 "+Math.round(a.totals.watchMinutes).toLocaleString()+"분 · 구독 순증 "+a.totals.subscribers+"\n"
+    +"유입: "+traffic+"\n"
+    +(best?("1위: "+best.title.slice(0,34)+"\n체류 "+secondsLabel(best.averageViewDuration)+" / "+best.averageViewPercentage+"% · "+drop+"\n"):"")
+    +"검색: "+search+"\n강민서: "+(best&&best.averageViewPercentage<50?"첫 장면과 이탈 직전 구성을 우선 수정":"현재 강점이 있는 도입 구조를 다음 영상에도 재사용");
+}
+function hourlyYoutubeEnabled(){ return String(process.env.YT_HOURLY_REPORT_ENABLED||"true").toLowerCase()!=="false"; }
+async function runHourlyYoutubeReport(force=false){
+  DB.ytHourly=DB.ytHourly||{};
+  if(!force&&(!hourlyYoutubeEnabled()||Date.now()-(DB.ytHourly.lastAttemptAt||0)<60*60*1000)) return {ok:false,skipped:true};
+  DB.ytHourly.lastAttemptAt=Date.now(); saveDB();
+  try{
+    const analysis=await collectDetailedYoutubeAnalytics(25), text=youtubeHourlyKakaoText(analysis);
+    const sent=await kakaoNotify(text);
+    DB.ytHourly={lastAttemptAt:DB.ytHourly.lastAttemptAt,lastSentAt:sent.ok?Date.now():(DB.ytHourly.lastSentAt||0),lastOk:!!sent.ok,lastNote:sent.note||"",lastText:text};
+    DB.state=DB.state||{};
+    DB.state.analytics=Object.assign({},DB.state.analytics||{},{youtube:analysis});
+    DB.state.analyticsInsight={by:"강민서",dept:"analytics",text:youtubeDetailedInsight(analysis),at:Date.now(),source:"youtube-analytics-api"};
+    saveDB(); return {ok:!!sent.ok,sent,analysis,text};
+  }catch(e){DB.ytHourly.lastOk=false;DB.ytHourly.lastNote=String(e.message||e);saveDB();throw e;}
+}
+function dailyYoutubeReviewEnabled(){ return String(process.env.YT_DAILY_REVIEW_ENABLED||"true").toLowerCase()!=="false"; }
+function dailyYoutubeReviewHour(){
+  const hour=Number(process.env.YT_DAILY_REVIEW_HOUR_KST||21);
+  return Number.isFinite(hour)?Math.max(0,Math.min(23,Math.floor(hour))):21;
+}
+function youtubeDailyReviewBrief(a){
+  const topVideos=a.videos.slice(0,5).map((v,i)=>(i+1)+". "+v.title.slice(0,52)+" — 조회 "+v.views.toLocaleString()+" / 평균 시청률 "+v.averageViewPercentage+"% / 댓글 "+v.comments).join("\n")||"분석할 영상 없음";
+  const traffic=a.traffic.slice(0,5).map(x=>x.label+" "+x.share+"%").join(" · ")||"유입 데이터 없음";
+  const search=a.searchTerms.slice(0,5).map(x=>x.term).filter(Boolean).join(", ")||"검색어 데이터 부족";
+  const drop=a.largestDrop&&a.largestDrop.loss>0.02?Math.round(a.largestDrop.position*100)+"% 지점에서 약 "+Math.round(a.largestDrop.loss*100)+"%p 이탈":"뚜렷한 급이탈 없음";
+  return "[강민서의 유튜브 일일 분석 — 최근 28일 누적]\n"
+    +"채널: "+a.channel.title+" / 조회 "+a.totals.views.toLocaleString()+" / 시청 "+Math.round(a.totals.watchMinutes).toLocaleString()+"분 / 구독 순증 "+a.totals.subscribers+"\n"
+    +"유입: "+traffic+"\n검색어: "+search+"\n유지율: "+drop+"\n상위 영상:\n"+topVideos+"\n\n"
+    +"각 부서는 이 숫자를 근거로 내일 성과를 높일 구체안을 제안한다. 막연한 조언은 금지한다. 오세라는 최종 결론에 반드시 ① 내일 바꿀 것 3개 ② 각 담당 부서 ③ 다음 보고에서 확인할 목표 수치를 포함한다.";
+}
+function youtubeTrafficShare(a, types){
+  return +(a.traffic.filter(x=>types.includes(x.type)).reduce((n,x)=>n+(+x.share||0),0)).toFixed(1);
+}
+function youtubeDailyFreeRuleReview(a){
+  const best=a.videos[0]||null;
+  const avgPct=best?(+best.averageViewPercentage||0):0;
+  const drop=a.largestDrop&&a.largestDrop.loss>0.02?a.largestDrop:null;
+  const dropAt=drop?Math.round(drop.position*100):0;
+  const dropLoss=drop?Math.round(drop.loss*100):0;
+  const searchShare=youtubeTrafficShare(a,["YT_SEARCH"]);
+  const discoveryShare=youtubeTrafficShare(a,["BROWSE","RELATED_VIDEO"]);
+  const shortsShare=youtubeTrafficShare(a,["SHORTS"]);
+  const topSearch=a.searchTerms.find(x=>x.term)?.term||"";
+  const commentRate=a.totals.views?+(a.totals.comments*100/a.totals.views).toFixed(2):0;
+  const actions=[];
+
+  if(!best){
+    actions.push({owner:"이야기팀·필름팀",task:"첫 분석용 영상을 올리고 첫 3초 후킹·길이·질문 문구를 기록",goal:"다음 보고에서 조회·유지율 기준값 확보"});
+  }else if(drop){
+    actions.push({owner:"이야기팀·필름팀",task:best.title.slice(0,28)+"의 "+dropAt+"% 이탈 직전 설명을 줄이고 결론 장면을 앞당김",goal:"평균 시청률 "+avgPct+"% → "+Math.min(100,+(avgPct+5).toFixed(1))+"%"});
+  }else if(avgPct<50){
+    actions.push({owner:"이야기팀·필름팀",task:best.title.slice(0,28)+"의 첫 3초에 결론·반전 질문을 먼저 배치",goal:"평균 시청률 "+avgPct+"% → "+Math.min(100,+(avgPct+5).toFixed(1))+"%"});
+  }else{
+    actions.push({owner:"이야기팀·필름팀",task:best.title.slice(0,28)+"의 첫 3초 구성과 영상 길이를 다음 소재에 재사용",goal:"평균 시청률 "+avgPct+"% 이상 유지"});
+  }
+
+  if(searchShare>=Math.max(discoveryShare,shortsShare)&&topSearch){
+    actions.push({owner:"이야기팀",task:"검색어 ‘"+topSearch.slice(0,35)+"’를 다음 제목 앞부분과 첫 자막에 자연스럽게 반영",goal:"검색 유입 "+searchShare+"% → "+Math.min(100,+(searchShare+3).toFixed(1))+"%"});
+  }else if(shortsShare>=discoveryShare&&shortsShare>0){
+    actions.push({owner:"필름팀",task:"최고 영상의 세로 구도·첫 컷 속도·자막 밀도를 다음 쇼츠에 재사용",goal:"쇼츠 피드 유입 "+shortsShare+"% → "+Math.min(100,+(shortsShare+3).toFixed(1))+"%"});
+  }else{
+    actions.push({owner:"이야기팀·필름팀",task:"최고 영상의 핵심 약속을 제목과 썸네일 한 문장으로 일치시켜 2안 제작",goal:"추천·탐색 유입 "+discoveryShare+"% → "+Math.min(100,+(discoveryShare+3).toFixed(1))+"%"});
+  }
+
+  const commentTarget=+(commentRate+(commentRate<0.3?0.05:0.02)).toFixed(2);
+  actions.push({owner:"고객팀",task:"영상 끝에 선택형 질문 1개를 넣고 새 댓글은 공감·질문·불만·스팸으로 분류해 답글 초안만 준비",goal:"댓글률 "+commentRate+"% → "+commentTarget+"% (게시·삭제·차단 없음)"});
+
+  const lines=actions.slice(0,3).map((x,i)=>(i+1)+". "+x.task+"\n   담당: "+x.owner+" / 목표: "+x.goal).join("\n");
+  const evidence="근거: 평균 시청률 "+avgPct+"% · 최대 이탈 "+(drop?(dropAt+"% 지점 -"+dropLoss+"%p"):"뚜렷하지 않음")
+    +" · 검색 "+searchShare+"% · 추천/탐색 "+discoveryShare+"% · 쇼츠 "+shortsShare+"% · 댓글률 "+commentRate+"%";
+  return {actions:actions.slice(0,3),evidence,summary:"무료 규칙 협업 결론\n"+evidence+"\n\n내일 바꿀 것 3개\n"+lines};
+}
+function createYoutubeDailyFreeMeeting(a,review){
+  const meeting=createMeeting({
+    topic:"유튜브 일일 성과 개선 회의 (무료 규칙)",room:"youtube-daily-growth",
+    depts:["analytics","strategy","creation","publishing","graphic","advisory","ops"],
+    rounds:1,mode:"decision",chair:"ops",source:"youtube-daily-review-free-rule",
+    clientNote:youtubeDailyReviewBrief(a),suppressCompletionNotify:true
+  });
+  meeting.ruleBased=true;
+  meeting.transcript=[
+    {dept:"analytics",member:MEMBERS.analytics,round:1,agenda:0,text:"결론부터 말하면, "+review.evidence},
+    {dept:"strategy",member:MEMBERS.strategy,round:1,agenda:0,text:review.actions[1]?.task||"유입 데이터가 쌓이면 제목·소재 규칙을 확정합니다."},
+    {dept:"publishing",member:MEMBERS.publishing,round:1,agenda:0,text:review.actions[0]?.task||"체류 데이터가 쌓이면 편집 규칙을 확정합니다."},
+    {dept:"advisory",member:MEMBERS.advisory,round:1,agenda:0,text:review.actions[2]?.task||"댓글은 분류하고 답글 초안만 준비합니다."},
+    {dept:"ops",member:MEMBERS.ops,round:1,agenda:0,text:"제가 정리할게요. 유료 AI 없이 위 세 가지를 내일 우선 실행하고 목표 수치로 판정합니다."}
+  ];
+  meeting.summary=review.summary;
+  meeting.agendaSummaries=[{title:meeting.topic,summary:review.summary}];
+  meeting.status="done";
+  for(const d of meeting.depts){
+    DB.deptMemory[d]=DB.deptMemory[d]||[];
+    DB.deptMemory[d].push({at:Date.now(),instruction:"[무료 규칙 일일 협업] "+meeting.topic,note:(review.summary.length>220?review.summary.slice(0,220)+"…":review.summary),source:"youtube-free-rule"});
+    if(DB.deptMemory[d].length>40) DB.deptMemory[d]=DB.deptMemory[d].slice(-40);
+  }
+  saveDB();
+  return meeting;
+}
+function youtubeDailyKakaoText(meeting){
+  const summary=String(meeting&&meeting.summary||"협업 결론을 만들지 못했습니다.").trim();
+  return "📈 오세라의 유튜브 일일 협업 보고\n"
+    +"강민서 분석을 이야기팀·필름팀·고객팀·총괄실이 함께 검토했습니다.\n\n"
+    +summary.slice(0,850);
+}
+async function runDailyYoutubeGrowthReview(force=false){
+  DB.ytDaily=DB.ytDaily||{};
+  const day=kstDay(), now=Date.now(), hour=kstNow().getUTCHours();
+  if(!force){
+    if(!dailyYoutubeReviewEnabled()||hour<dailyYoutubeReviewHour()) return {ok:false,skipped:true,reason:"not-due"};
+    if(DB.ytDaily.lastRunDay===day){
+      if(DB.ytDaily.lastOk===false&&DB.ytDaily.lastText&&now-(DB.ytDaily.lastAttemptAt||0)>=60*60*1000){
+        DB.ytDaily.lastAttemptAt=now; saveDB();
+        const resent=await kakaoNotify(DB.ytDaily.lastText);
+        DB.ytDaily.lastOk=!!resent.ok; DB.ytDaily.lastNote=resent.note||"";
+        if(resent.ok) DB.ytDaily.lastSentAt=Date.now();
+        saveDB(); return {ok:!!resent.ok,resent:true,sent:resent,text:DB.ytDaily.lastText};
+      }
+      return {ok:false,skipped:true,reason:"already-done"};
+    }
+    if(now-(DB.ytDaily.lastAttemptAt||0)<60*60*1000) return {ok:false,skipped:true,reason:"retry-wait"};
+  }
+  DB.ytDaily.lastAttemptAt=now; saveDB();
+  try{
+    const analysis=(DB.state&&DB.state.analytics&&DB.state.analytics.youtube)||await collectDetailedYoutubeAnalytics(25);
+    const review=youtubeDailyFreeRuleReview(analysis);
+    const meeting=createYoutubeDailyFreeMeeting(analysis,review);
+    const text=youtubeDailyKakaoText(meeting), sent=await kakaoNotify(text);
+    DB.ytDaily={lastAttemptAt:now,lastRunDay:day,lastMeetingId:meeting.id,lastSentAt:sent.ok?Date.now():(DB.ytDaily.lastSentAt||0),lastOk:!!sent.ok,lastNote:sent.note||"",lastText:text,lastSummary:meeting.summary||""};
+    saveDB(); return {ok:!!sent.ok,sent,text,meeting};
+  }catch(e){
+    DB.ytDaily.lastOk=false;DB.ytDaily.lastNote=String(e.message||e);saveDB();throw e;
+  }
+}
 let _kakaoCache = { token:"", at:0 };
 async function getKakaoToken(){
   if (process.env.KAKAO_ACCESS_TOKEN) return process.env.KAKAO_ACCESS_TOKEN;
@@ -606,14 +884,14 @@ let TTS_MODEL = TTS_MODELS[0]; // 성공한 모델을 기억해 다음부터 바
 const DEPT_VOICE = {
   strategy:"Kore",         // 한지우 — 침착·단단한 리더 (firm, confident)
   creation:"Leda",         // 이서연 — 발랄·에너지 (youthful, energetic)
-  publishing:"Aoede",      // 박하늘 — 시원시원·추진력, 또렷한 여성톤 (breezy, natural)
-  engagement:"Sulafat",    // 정유진 — 다정·따뜻 (warm, welcoming)
+  publishing:"Aoede",      // 임채원 — 시원시원·추진력, 또렷한 여성톤 (breezy, natural)
+  graphic:"Zephyr",        // 오하늘 — 밝고 감각적 (bright, cheerful)
   analytics:"Erinome",     // 강민서 — 냉철·또렷 (clear, precise)
-  monetization:"Despina",  // 윤소희 — 매끄러운 협상가 (smooth, flowing)
-  growth:"Zephyr",         // 임채원 — 밝고 도전적 (bright, cheerful)
+  monetization:"Despina",  // 윤소희 — 매끄러운 아트 디렉터 (smooth, flowing)
+  editing:"Laomedeia",     // 노아라 — 빠르고 경쾌 (upbeat, lively)
   ops:"Gacrux",            // 오세라 — 팀장, 연륜·무게감 (mature, experienced)
-  advisory:"Achernar",     // 서다은 — 차분·단정한 서기 (soft, gentle)
-  scout:"Laomedeia"        // 노아라 — 톡톡 튀는 발상 (upbeat, lively)
+  advisory:"Sulafat",      // 정유진 — 다정·따뜻 (warm, welcoming)
+  scout:"Achernar"         // 서다은 — 차분·단정한 취재 (soft, gentle)
 };
 const _ttsCache = new Map(); // key: voice|text → base64 wav (재생성 비용 절감)
 function pcmToWavBase64(pcmB64, rate, ch, bits){
@@ -944,7 +1222,7 @@ function createMeeting(opts){
   const topic = String(opts.topic||agenda[0]||"회의").trim();
   if (!agenda.length) agenda = [topic];
   if (agenda.length > 4) agenda = agenda.slice(0,4);
-  const meeting = { id:Date.now()+Math.floor(Math.random()*1000), type:"meeting", status:"running", topic, room:opts.room||"", depts, rounds, mode, chair, agenda, agendaSummaries:[], transcript:[], summary:"", clientNote:opts.clientNote||"", prevSummary:opts.prevSummary||"", at:Date.now(), source:opts.source||"app" };
+  const meeting = { id:Date.now()+Math.floor(Math.random()*1000), type:"meeting", status:"running", topic, room:opts.room||"", depts, rounds, mode, chair, agenda, agendaSummaries:[], transcript:[], summary:"", clientNote:opts.clientNote||"", prevSummary:opts.prevSummary||"", at:Date.now(), source:opts.source||"app", suppressCompletionNotify:opts.suppressCompletionNotify===true };
   DB.meetings.push(meeting);
   if (DB.meetings.length > 60) DB.meetings = DB.meetings.slice(-60);
   saveDB();
@@ -1032,7 +1310,7 @@ async function processMeeting(meeting){
     }
     meeting.status = "done";
     saveDB();
-    kakaoNotify("📋 회의 완료: "+topic+" ("+mg.label+" · 참여: "+depts.map(d=>AGENTS[d].kr).join(", ")+")").catch(()=>{});
+    if(!meeting.suppressCompletionNotify) kakaoNotify("📋 회의 완료: "+topic+" ("+mg.label+" · 참여: "+depts.map(d=>AGENTS[d].kr).join(", ")+")").catch(()=>{});
     sendPush("📋 회의 완료: "+topic).catch(()=>{});
     return meeting;
   } catch(e){
@@ -1082,10 +1360,10 @@ async function deliberatePlan(instruction, opinions){
 // 일반 지시용: 총괄이 기획(접근 방향+부서 분담)을 잡고 협업 부서를 정함 (의견수렴 없이 1콜)
 // 커뮤니티 부서가 쌓은 시청자 반응·트렌드 인사이트 (기획 방향 잡기에 활용)
 function reactionInsights(){
-  const mem = (DB.deptMemory && DB.deptMemory.engagement) || [];
+  const mem = (DB.deptMemory && DB.deptMemory.advisory) || [];
   if (!mem.length) return "";
   const recent = mem.slice(-5).map(x=>"· "+x.note).join("\n");
-  return "\n\n[커뮤니티·CS('"+(MEMBERS.engagement||"")+"')가 수집한 시청자 반응·트렌드 인사이트 — 방향성·트렌드 판단에 적극 반영하라]\n" + recent;
+  return "\n\n[고객팀·CS('"+(MEMBERS.advisory||"")+"')가 수집한 시청자 반응·트렌드 인사이트 — 방향성·트렌드 판단에 적극 반영하라]\n" + recent;
 }
 // 운영 프로필(채널 설정) — 부서가 매번 되묻지 않고 전제로 삼을 공통 맥락
 function profileContext(){
@@ -1548,7 +1826,7 @@ app.post("/api/meeting-schedule/delete", (req,res)=>{
 // ===== 플랫폼 개발실 (오세라 패치 시스템) =====
 const APP_ENV_DOC = `이 플랫폼 앱의 환경:
 - 바닐라 JS 단일 HTML 앱(PWA). 모든 최상위 함수·변수는 전역(window)이다.
-- 핵심 전역: STATE(앱 상태 객체), AGENTS(부서 정의: {strategy,creation,publishing,engagement,analytics,monetization,growth,ops,advisory,scout} 각 {no,kr,role}), DEPT_MEMBERS(부서별 담당자 이름), viewEl(메인 뷰 컨테이너), render()(현재 탭 다시 그림), saveState()(상태 저장), escapeHtml(s), avatar(id,size)(부서 아바타 HTML), logAct(kind,label,ok,note)(활동기록), backendOrigin()(백엔드 주소), useBackend()(백엔드 연결 여부), nowTime().
+- 핵심 전역: STATE(앱 상태 객체), AGENTS(부서 정의: {strategy,creation,publishing,graphic,monetization,editing,analytics,advisory,scout,ops} 각 {no,kr,role}), DEPT_MEMBERS(부서별 담당자 이름), viewEl(메인 뷰 컨테이너), render()(현재 탭 다시 그림), saveState()(상태 저장), escapeHtml(s), avatar(id,size)(부서 아바타 HTML), logAct(kind,label,ok,note)(활동기록), backendOrigin()(백엔드 주소), useBackend()(백엔드 연결 여부), nowTime().
 - 탭(STATE.view): console(팀에이전트 채팅)/office(오피스)/meeting(회의)/content(콘텐츠)/results(실행 결과)/record(기록·분석)/settings(설정). 각 탭은 renderXxx()+bindXxx() 전역 함수.
 - 기존 함수 변경(몽키패치): var _orig=window.renderOffice; window.renderOffice=function(){ _orig(); /*추가*/ }; 패턴 사용.
 - 다크 테마. CSS 클래스: .s-wrap(섹션 컨테이너) .s-sec(섹션 제목) .note(설명) .cbtn/.cbtn.conn/.cbtn.disc(버튼) .empty(빈 안내).
@@ -1819,16 +2097,83 @@ app.get("/api/usage", (req,res)=>{
 // 에러 로그 조회
 app.get("/api/errors", (req,res)=> res.json((DB.errors||[]).slice(-50)));
 
-// 성과 지표 수집 (플랫폼별 — 실제 API 연결 자리)
+// YouTube 성과 수집 — 최근 업로드 영상의 실제 통계. AI 호출 없음.
+app.post("/api/analytics/collect", async (req,res)=>{
+  try{
+    const youtube=await collectDetailedYoutubeAnalytics(+(req.body&&req.body.limit)||25);
+    DB.state=DB.state||{};
+    DB.state.analytics=Object.assign({},DB.state.analytics||{},{youtube});
+    DB.state.analyticsInsight={by:"강민서",dept:"analytics",text:youtubeDetailedInsight(youtube),at:Date.now(),source:"youtube-analytics-api"};
+    saveDB();
+    res.json({ok:true,count:youtube.videos.length,analytics:DB.state.analytics,insight:DB.state.analyticsInsight});
+  }catch(e){
+    const missing=/YT_REFRESH_TOKEN|구글 토큰|YouTube 채널/.test(String(e.message||e));
+    res.status(missing?428:500).json({error:String(e.message||e),connectUrl:"/api/connect/youtube"});
+  }
+});
+
+app.get("/api/youtube/hourly-report",(req,res)=>{
+  const h=DB.ytHourly||{};
+  res.json({enabled:hourlyYoutubeEnabled(),intervalMinutes:60,lastAttemptAt:h.lastAttemptAt||0,lastSentAt:h.lastSentAt||0,lastOk:h.lastOk===true,lastNote:h.lastNote||"",roles:{analysis:"강민서",delivery:"오세라"}});
+});
+app.post("/api/youtube/hourly-report/run",async(req,res)=>{
+  try{const out=await runHourlyYoutubeReport(true);res.json({ok:out.ok,sent:out.sent,text:out.text,analytics:out.analysis});}
+  catch(e){res.status(500).json({error:String(e.message||e)});}
+});
+app.get("/api/youtube/daily-review",(req,res)=>{
+  const d=DB.ytDaily||{};
+  res.json({enabled:dailyYoutubeReviewEnabled(),mode:"free-rule",paidAiCalls:0,hourKst:dailyYoutubeReviewHour(),lastRunDay:d.lastRunDay||"",lastAttemptAt:d.lastAttemptAt||0,lastSentAt:d.lastSentAt||0,lastOk:d.lastOk===true,lastNote:d.lastNote||"",lastMeetingId:d.lastMeetingId||null,roles:{analysis:"강민서",collaboration:["이야기팀","필름팀","고객팀"],decision:"오세라"}});
+});
+app.post("/api/youtube/daily-review/run",async(req,res)=>{
+  try{const out=await runDailyYoutubeGrowthReview(true);res.json({ok:out.ok,sent:out.sent,text:out.text,meetingId:out.meeting&&out.meeting.id,summary:out.meeting&&out.meeting.summary});}
+  catch(e){res.status(500).json({error:String(e.message||e)});}
+});
+
+// YouTube 댓글 목록. videoId를 생략하면 채널 전체의 최근 댓글을 가져온다.
+app.get("/api/youtube/comments", async (req,res)=>{
+  try{
+    const channel=await youtubeChannel();
+    const params={part:"snippet,replies",maxResults:String(Math.max(1,Math.min(100,+(req.query.limit||50)))),order:"time",textFormat:"plainText"};
+    if(req.query.videoId) params.videoId=String(req.query.videoId); else params.allThreadsRelatedToChannelId=channel.id;
+    if(req.query.pageToken) params.pageToken=String(req.query.pageToken);
+    const d=await youtubeApi("commentThreads",params);
+    const comments=(d.items||[]).map(t=>{
+      const top=t.snippet?.topLevelComment||{}, s=top.snippet||{};
+      return {
+        threadId:t.id, id:top.id, videoId:s.videoId||t.snippet?.videoId||"", text:s.textDisplay||s.textOriginal||"",
+        author:s.authorDisplayName||"", authorImage:s.authorProfileImageUrl||"", publishedAt:s.publishedAt||"", updatedAt:s.updatedAt||"",
+        likes:+(s.likeCount||0), moderationStatus:s.moderationStatus||"published", canReply:t.snippet?.canReply!==false,
+        totalReplyCount:+(t.snippet?.totalReplyCount||0),
+        replies:(t.replies?.comments||[]).map(r=>({id:r.id,text:r.snippet?.textDisplay||"",author:r.snippet?.authorDisplayName||"",publishedAt:r.snippet?.publishedAt||""}))
+      };
+    });
+    res.json({ok:true,channel:{id:channel.id,title:channel.snippet?.title||""},comments,nextPageToken:d.nextPageToken||""});
+  }catch(e){ res.status(500).json({error:String(e.message||e),connectUrl:"/api/connect/youtube"}); }
+});
+
+// 안전 정책: 이 에이전트는 댓글을 읽고 답글 초안만 만든다.
+// 실제 게시·삭제·숨김·차단·검토상태 변경은 YouTube Studio에서 사용자가 직접 수행한다.
+app.post("/api/youtube/comments/reply", async (req,res)=>{
+  res.status(403).json({error:"안전 정책상 실제 댓글 게시 기능은 비활성화되어 있습니다. 답글 초안만 복사해 YouTube Studio에서 확인 후 게시하세요."});
+});
+
+// 안전 정책: 댓글 상태 변경도 항상 거부한다.
+app.post("/api/youtube/comments/moderate", async (req,res)=>{
+  res.status(403).json({error:"안전 정책상 댓글 삭제·숨김·차단·검토상태 변경 기능은 비활성화되어 있습니다."});
+});
+
+// 성과 지표 수집 (기존 응답 호환 + YouTube 실제 통계)
 app.get("/api/metrics", async (req,res)=>{
-  // TODO: 각 플랫폼 통계 API로 조회수·좋아요·댓글 수집
-  //  유튜브: YouTube Analytics API / videos.list(statistics)
-  //  인스타: Graph API insights
-  // 지금은 발행 기록 요약을 반환(실연동 전 placeholder)
   const pubs = (DB.jobs||[]).filter(j=>j.type==="publish");
   const byDay = {};
   pubs.forEach(j=>{ const d=new Date(j.at).toISOString().slice(0,10); byDay[d]=(byDay[d]||0)+(j.count||0); });
-  res.json({ totalPublishes: pubs.reduce((a,j)=>a+(j.count||0),0), byDay, note:"플랫폼 통계 API 연결 시 조회수·좋아요가 채워집니다" });
+  const base={ totalPublishes:pubs.reduce((a,j)=>a+(j.count||0),0),byDay };
+  try{
+    const data=await youtubeVideos(25), summary=youtubeSummary(data.videos);
+    res.json(Object.assign(base,{youtube:{channel:{id:data.channel.id,title:data.channel.snippet?.title||""},totals:summary.totals,avgViews:summary.avgViews,best:summary.best,videos:summary.videos,collectedAt:Date.now()},note:"YouTube 실제 통계"}));
+  }catch(e){
+    res.json(Object.assign(base,{youtube:null,note:"YouTube 연결 필요: "+String(e.message||e),connectUrl:"/api/connect/youtube"}));
+  }
 });
 
 // ===== OAuth 토큰 발급 도우미 =====
@@ -1838,7 +2183,7 @@ app.get("/api/connect/youtube", (req,res)=>{
   const redirect = (process.env.PUBLIC_BASE || (req.protocol+"://"+req.get("host"))) + "/api/connect/youtube/callback";
   const u = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type:"code",
-    scope:"https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/drive.file", access_type:"offline", prompt:"consent"
+    scope:"https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/drive.file", access_type:"offline", prompt:"consent"
   });
   res.redirect(u);
 });
@@ -1853,7 +2198,7 @@ app.get("/api/connect/youtube/callback", async (req,res)=>{
       })
     });
     const d = await r.json();
-    res.send("<pre>아래 refresh_token 값을 YT_REFRESH_TOKEN 환경변수에 저장하세요.\n(이 토큰 하나로 유튜브 업로드 + 구글 드라이브 저장이 모두 됩니다.)\n\nrefresh_token: "+(d.refresh_token||"(없음 — prompt=consent로 다시 시도)")+"</pre>");
+    res.send("<meta charset=utf-8><pre>연결 완료. 아래 refresh_token 값을 Render의 YT_REFRESH_TOKEN 환경변수에 저장하세요.\n이 토큰으로 유튜브 업로드·성과 분석·댓글 읽기를 할 수 있습니다. 댓글 게시·삭제·차단은 에이전트에서 실행하지 않습니다.\n\nrefresh_token: "+(d.refresh_token||"(없음 — prompt=consent로 다시 시도)")+"</pre>");
   }catch(e){ res.send("오류: "+(e.message||e)); }
 });
 
@@ -1897,6 +2242,12 @@ setInterval(async ()=>{
     }
     if (fixed){ saveDB(); console.log("워치독: 멈춘 작업 "+fixed+"건 자동 마감"); }
   } catch(e){ /* 감시 실패는 무시 */ }
+  // (유튜브) 강민서가 무료 규칙으로 세부 분석하고 오세라가 매시간 카카오에 보고한다.
+  // 근무시간 설정과 무관하게 실행하며, 마지막 시각을 DB에 저장해 재시작 중복 발송을 막는다.
+  try{await runHourlyYoutubeReport(false);}catch(e){logError("youtube-hourly-report",e);}
+  // (유튜브 일일 협업) 최신 분석을 관련 부서가 검토하고 내일의 개선 액션을 합의한다.
+  // 기본 21시(KST) 1회. 기존 카카오 알림 경로를 그대로 사용하며 별도 연결을 만들지 않는다.
+  try{await runDailyYoutubeGrowthReview(false);}catch(e){logError("youtube-daily-review",e);}
   // (스튜디오) 앱이 닫혀 있어도 서버가 오늘의 제작안을 대기열에 채운다.
   try{
     const studios=(DB.state&&DB.state.studios)||{};
@@ -1969,7 +2320,7 @@ async function autoRunDept(dept, directive){
     sys = "너는 SNS 자동화 회사 '"+a.no+" "+a.kr+"' 부서 AI다. 역할: "+a.role+ADDRESS+STYLE
       + " 클라이언트님이 이 부서에 내린 자율수행 지시가 있다: \""+directive+"\". 지금은 자율수행 시간이다. 이 지시를 네 전문 영역 안에서 실제로 수행해, 바로 쓸 수 있는 구체적 결과물 또는 핵심 정리를 한국어로 간결히 내라. 되묻지 말고 합리적으로 가정해 완성하라."
       + profileContext();
-  } else if (dept === "engagement") {
+  } else if (dept === "advisory") {
     sys = "너는 SNS 자동화 회사 '"+a.no+" "+a.kr+"' 부서 AI(커뮤니티·CS 담당)다. 지금은 평상시 반응 모니터링 시간이다. "
       + "'"+baseFocus+"' 관련 블로그 댓글·유튜브 댓글·커뮤니티 반응을 관찰했다고 가정하고, 시청자·고객이 무엇에 반응하고(좋아함/싫어함/궁금해함) 어떤 톤·주제·포맷이 먹히는지, 떠오르는 트렌드와 자주 나오는 질문/불만을 2~4가지로 아주 간결히 정리하라. 이건 나중에 기획 방향을 잡을 때 쓸 '시청자 반응 인사이트'다." + profileContext();
   } else {
@@ -1985,8 +2336,8 @@ async function autoRunDept(dept, directive){
   if (mem) sys += "\n\n[최근 작업·학습(단기 기억)]\n" + mem;
   const cross = crossDeptMemory(dept);
   if (cross) sys += "\n\n[다른 부서들이 최근 학습·작성한 내용 — 관련되면 활용·보완하라]\n" + cross;
-  const tag = directive ? "[자율 지시] " : (dept==="engagement" ? "[반응 수집] " : "[자율 학습] ");
-  const note = await anthropic(sys, directive ? "자율수행 지시 실행" : (dept==="engagement" ? "시청자 반응 인사이트 메모 작성" : "자율 학습 메모 작성"), directive ? 1300 : 900);
+  const tag = directive ? "[자율 지시] " : (dept==="advisory" ? "[반응 수집] " : "[자율 학습] ");
+  const note = await anthropic(sys, directive ? "자율수행 지시 실행" : (dept==="advisory" ? "시청자 반응 인사이트 메모 작성" : "자율 학습 메모 작성"), directive ? 1300 : 900);
   if (!DB.deptMemory[dept]) DB.deptMemory[dept] = [];
   DB.deptMemory[dept].push({ at:Date.now(), instruction:tag+baseFocus, note });
   if (DB.deptMemory[dept].length > 40) DB.deptMemory[dept] = DB.deptMemory[dept].slice(-40);
@@ -1995,7 +2346,7 @@ async function autoRunDept(dept, directive){
   DB.collections.push({ id:Date.now()+Math.floor(Math.random()*1000), topic:"["+a.kr+"] "+baseFocus, text:note, at:Date.now(), dept });
   if (DB.collections.length > 100) DB.collections = DB.collections.slice(-100);
   saveDB();
-  kakaoNotify("📚 "+a.kr+(directive?" 자율 지시 수행 +1 (경험치 ":(dept==="engagement"?" 반응 수집 +1 (경험치 ":" 자율 학습 +1 (경험치 "))+DB.exp[dept]+")").catch(()=>{});
+  kakaoNotify("📚 "+a.kr+(directive?" 자율 지시 수행 +1 (경험치 ":(dept==="advisory"?" 반응 수집 +1 (경험치 ":" 자율 학습 +1 (경험치 "))+DB.exp[dept]+")").catch(()=>{});
 }
 
 // 지금 자율수행 1회 실행(수동 트리거) — 무료 서버 슬립으로 주기가 안 돌 때 직접 실행
@@ -2059,4 +2410,6 @@ const PORT = process.env.PORT || 3000;
       setTimeout(()=>{ runAutoCycle().then(()=>console.log("부팅 후 밀린 자율수행 1회 실행")).catch(e=>logError("boot-autocycle", e)); }, 8000);
     }
   } catch(e){}
+  if(hourlyYoutubeEnabled()) setTimeout(()=>{runHourlyYoutubeReport(false).catch(e=>logError("boot-youtube-hourly",e));},12000);
+  if(dailyYoutubeReviewEnabled()) setTimeout(()=>{runDailyYoutubeGrowthReview(false).catch(e=>logError("boot-youtube-daily",e));},18000);
 })();
