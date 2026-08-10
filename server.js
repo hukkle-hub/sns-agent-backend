@@ -898,7 +898,15 @@ function ensureStudioDaily(studio,target){
   if(!STUDIO_KEYS[studio]) return [];
   DB.studioQueue=DB.studioQueue||[];const day=kstDay(),want=Math.max(3,Math.min(5,+target||3));
   const today=DB.studioQueue.filter(x=>x.studio===studio&&x.day===day);if(today.length>=want)return today.slice(0,want);
-  const keys=STUDIO_KEYS[studio],prior=DB.studioQueue.filter(x=>x.studio===studio).length;for(let i=today.length;i<want;i++){const key=keys[(prior+i-today.length)%keys.length];DB.studioQueue.push({id:studio+"_"+day.replace(/-/g,"")+"_"+i,studio,key,day,at:Date.now(),status:"draft-ready"});}
+  const keys=STUDIO_KEYS[studio],history=DB.studioQueue.filter(x=>x.studio===studio),lastUsed={};
+  history.forEach((x,i)=>{if(keys.includes(x.key))lastUsed[x.key]=i;});
+  const chosen=new Set(today.map(x=>x.key));
+  for(let i=today.length;i<want;i++){
+    const key=keys.filter(x=>!chosen.has(x)).sort((a,b)=>(lastUsed[a]??-1)-(lastUsed[b]??-1))[0];
+    if(!key)break;
+    DB.studioQueue.push({id:studio+"_"+day.replace(/-/g,"")+"_"+i,studio,key,day,at:Date.now(),status:"draft-ready",automatic:true});
+    chosen.add(key);lastUsed[key]=history.length+i;
+  }
   DB.studioQueue=DB.studioQueue.slice(-120);saveDB();return DB.studioQueue.filter(x=>x.studio===studio&&x.day===day).slice(0,want);
 }
 let runningMeetings = 0;
