@@ -54,7 +54,7 @@ const SUPA_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/,"");    
 const SUPA_KEY = (process.env.SUPABASE_KEY || "").replace(/[^A-Za-z0-9._-]/g,"");  // JWT 허용문자만 남김(보이지 않는 문자·개행·공백 전부 제거 → 헤더 오류 방지)
 const SUPA_TABLE = (process.env.SUPABASE_TABLE || "agent_state").trim();
 const useSupabase = !!(SUPA_URL && SUPA_KEY);
-function emptyDB(){ return { jobs:[], meetings:[], meetingSchedules:[], patches:[], deptMemory:{}, deptKnowledge:{}, clientProfile:{text:"",at:0,basis:0}, clientLog:[], clientCount:0, scheduled:[], studioQueue:[], approvals:[], collections:[], lastCollectAt:0, usage:{ in:0, out:0, calls:0 }, errors:[], retryQueue:[], state:null, exp:{}, learnIdx:0, updatedAt:0 }; }
+function emptyDB(){ return { jobs:[], meetings:[], meetingSchedules:[], patches:[], deptMemory:{}, deptKnowledge:{}, clientProfile:{text:"",at:0,basis:0}, clientLog:[], clientCount:0, scheduled:[], studioQueue:[], approvals:[], collections:[], lastCollectAt:0, usage:{ in:0, out:0, calls:0 }, errors:[], retryQueue:[], state:null, exp:{}, learnIdx:0, ytComments:{seen:{},analyses:[],lastAttemptAt:0,lastCollectedAt:0,lastNewAt:0,lastSentAt:0,lastOk:null,lastNote:""}, updatedAt:0 }; }
 // Supabase REST: 단일 행(id='main')에 전체 상태를 jsonb로 저장 (의존성 0)
 //   테이블 준비(SQL):
 //   create table agent_state ( id text primary key, data jsonb, updated_at bigint );
@@ -517,6 +517,98 @@ function youtubeDeterministicInsight(summary){
   const ratio=avg?Math.round(best.views/avg*100):0;
   return "결론부터 말하면, 최근 "+summary.videos.length+"개 중 ‘"+best.title.slice(0,45)+"’이 조회수 "+best.views.toLocaleString()+"회로 가장 좋습니다. "
     +"평균 "+avg.toLocaleString()+"회 대비 "+ratio+"%입니다. 좋아요율 "+best.likeRate+"%, 댓글률 "+best.commentRate+"%이므로 다음 영상은 이 소재의 질문 방식·첫 2초 구성을 우선 재사용하세요.";
+}
+
+// ===== YouTube 댓글 자동 감시·무료 규칙 분석 =====
+// 댓글 본문을 읽고 초안까지만 만든다. 게시·삭제·숨김·차단은 아래 403 정책으로 계속 금지한다.
+async function youtubeRecentComments(limit=50, videoId="", pageToken=""){
+  const channel=await youtubeChannel();
+  const params={part:"snippet,replies",maxResults:String(Math.max(1,Math.min(100,+limit||50))),order:"time",textFormat:"plainText"};
+  if(videoId) params.videoId=String(videoId); else params.allThreadsRelatedToChannelId=channel.id;
+  if(pageToken) params.pageToken=String(pageToken);
+  const d=await youtubeApi("commentThreads",params);
+  const comments=(d.items||[]).map(t=>{
+    const top=t.snippet?.topLevelComment||{}, s=top.snippet||{};
+    return {
+      threadId:t.id,id:top.id,videoId:s.videoId||t.snippet?.videoId||"",text:s.textDisplay||s.textOriginal||"",
+      author:s.authorDisplayName||"",authorImage:s.authorProfileImageUrl||"",publishedAt:s.publishedAt||"",updatedAt:s.updatedAt||"",
+      likes:+(s.likeCount||0),moderationStatus:s.moderationStatus||"published",canReply:t.snippet?.canReply!==false,
+      totalReplyCount:+(t.snippet?.totalReplyCount||0),
+      replies:(t.replies?.comments||[]).map(r=>({id:r.id,text:r.snippet?.textDisplay||"",author:r.snippet?.authorDisplayName||"",publishedAt:r.snippet?.publishedAt||""}))
+    };
+  });
+  return {channel:{id:channel.id,title:channel.snippet?.title||""},comments,nextPageToken:d.nextPageToken||""};
+}
+function cleanCommentText(v){return String(v||"").replace(/\s+/g," ").trim();}
+function commentRuleAnalysis(comment){
+  const text=cleanCommentText(comment&&comment.text), lower=text.toLowerCase();
+  let type="의견", accuracy="확인 필요", risk="낮음", reason="일반 의견이라 자동 규칙만으로 사실 여부를 단정하지 않았어요.";
+  let draft="댓글 남겨주셔서 고맙습니다! 말씀해 주신 내용도 함께 살펴볼게요 😊";
+  if(/https?:\/\/|www\.|무료.?홍보|구독.?교환|수익.?보장|텔레그램|카톡.?문의/i.test(text)){
+    type="스팸 의심"; accuracy="판단 제외"; risk="높음"; reason="외부 링크·홍보성 표현이 감지됐어요."; draft="";
+  }else if(/웬지/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간";
+    reason="‘웬’은 ‘웬일·웬 사람’처럼 명사를 꾸밀 때 쓰며 ‘웬지’는 쓰지 않아요.";
+    draft="맞아요, ‘왜인지’가 되면 ‘왠지’예요! 다만 ‘웬’은 ‘웬일·웬 사람’처럼 뒤의 명사를 꾸밀 때 쓰고, ‘웬지’는 쓰지 않는다고 기억하면 더 정확해요 😊";
+  }else if(/왜인지/.test(text)&&/왠지|줄임말|준말|줄여/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="‘왠지’가 ‘왜인지’의 준말이라는 핵심 근거와 일치해요.";
+    draft="정확해요! ‘왜인지 → 왠지’로 줄어든 말이라고 기억하면 절대 헷갈리지 않아요 😊";
+  }else if(/\b뵈요\b/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간"; reason="‘뵈어요’의 준말은 ‘봬요’이고 ‘뵈요’는 잘못된 표기예요.";
+    draft="좋은 참여예요! 다만 ‘뵈어요’가 줄면 ‘봬요’가 되므로 ‘봬요’라고 쓰는 것이 맞아요 😊";
+  }else if(/봬요/.test(text)&&/뵈어요|준말|줄여|되어요|돼요/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="‘뵈어요 → 봬요’ 판별 근거와 일치해요.";
+    draft="정확해요! ‘뵈어요’로 풀어 보면 ‘봬요’라는 걸 바로 확인할 수 있어요 😊";
+  }else if(/설레임/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간"; reason="기본형은 ‘설레다’이며 명사형은 ‘설렘’이에요.";
+    draft="많이 헷갈리는 표현이에요! 기본형이 ‘설레다’라서 명사형은 ‘설렘’이라고 써요 😊";
+  }else if(/설렘/.test(text)&&/설레다|명사|맞/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="‘설레다’의 명사형이 ‘설렘’이라는 기준과 일치해요.";
+    draft="정확해요! ‘설레다’에 명사형 ‘-ㅁ’이 붙어 ‘설렘’이 됩니다 😊";
+  }else if(/몇일/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간"; reason="날짜와 기간은 모두 ‘며칠’로 적어요.";
+    draft="헷갈리기 쉬워요! 날짜를 물을 때도 기간을 말할 때도 ‘며칠’이라고 씁니다 😊";
+  }else if(/며칠/.test(text)&&/날짜|기간|맞|발음/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="날짜와 기간 모두 ‘며칠’로 쓰는 기준과 일치해요.";
+    draft="정확해요! 날짜를 물어도 기간을 말해도 모두 ‘며칠’이라고 씁니다 😊";
+  }else if(/[?？]|어떻게|왜 |뭐예요|맞나요|인가요/.test(text)){
+    type="질문"; draft="좋은 질문이에요! 정확한 근거를 확인해서 다음 설명에 함께 반영할게요 😊";
+  }else if(/틀렸|아닌데|오타|잘못|이상/.test(text)){
+    type="지적·정정"; risk="중간"; draft="짚어주셔서 고맙습니다. 말씀하신 부분은 근거를 다시 확인해 정확하게 반영할게요.";
+  }else if(/좋아요|유익|감사|재밌|도움|알았|배웠/.test(lower)){
+    type="긍정 반응"; accuracy="판단 제외"; reason="콘텐츠에 대한 긍정 반응이에요."; draft="봐주시고 댓글까지 남겨주셔서 고맙습니다! 다음에도 헷갈리는 표현을 쉽게 풀어볼게요 😊";
+  }
+  return {commentId:comment.id,videoId:comment.videoId,author:comment.author,text,type,accuracy,risk,reason,draft,analyzedAt:Date.now(),engine:"free-rule-v382"};
+}
+function commentKakaoText(items){
+  const lines=items.slice(0,4).map((a,i)=>(i+1)+". "+(a.author||"시청자")+" · "+a.type+" · "+a.accuracy+"\n“"+a.text.slice(0,90)+"”\n판단: "+a.reason.slice(0,105)+(a.draft?"\n초안: "+a.draft.slice(0,130):"\n대응: 답글 없이 직접 확인 권장")).join("\n\n");
+  return "💬 정유진의 새 댓글 자동 보고\n새 댓글 "+items.length+"개를 읽고 정확성·반응을 판단했습니다.\n\n"+lines+(items.length>4?"\n\n외 "+(items.length-4)+"개는 에이전트 댓글 화면에 정리했어요.":"")+"\n\n※ 답글은 초안만 준비했으며 자동 게시하지 않았습니다.";
+}
+function commentMonitorEnabled(){return String(process.env.YT_COMMENT_MONITOR_ENABLED||"true").toLowerCase()!=="false";}
+function commentMonitorMinutes(){const n=+process.env.YT_COMMENT_MONITOR_MINUTES||10;return Math.max(5,Math.min(60,Math.round(n)));}
+async function runYoutubeCommentMonitor(force=false,notify=true){
+  DB.ytComments=Object.assign({seen:{},analyses:[],lastAttemptAt:0,lastCollectedAt:0,lastNewAt:0,lastSentAt:0,lastOk:null,lastNote:""},DB.ytComments||{});
+  const now=Date.now(), wait=commentMonitorMinutes()*60*1000;
+  if(!force&&(!commentMonitorEnabled()||now-(DB.ytComments.lastAttemptAt||0)<wait)) return {ok:false,skipped:true,newItems:[]};
+  DB.ytComments.lastAttemptAt=now; saveDB();
+  try{
+    const data=await youtubeRecentComments(50), fresh=data.comments.filter(c=>c.id&&!DB.ytComments.seen[c.id]);
+    fresh.forEach(c=>{DB.ytComments.seen[c.id]=now;});
+    const analyses=fresh.map(commentRuleAnalysis);
+    if(analyses.length){
+      DB.ytComments.analyses=(analyses.concat(DB.ytComments.analyses||[])).slice(0,300);
+      DB.ytComments.lastNewAt=now;
+    }
+    const seenEntries=Object.entries(DB.ytComments.seen).sort((a,b)=>b[1]-a[1]).slice(0,1000);
+    DB.ytComments.seen=Object.fromEntries(seenEntries);
+    DB.ytComments.lastCollectedAt=now;DB.ytComments.lastOk=true;DB.ytComments.lastNote=analyses.length?("새 댓글 "+analyses.length+"개 분석") : "새 댓글 없음";saveDB();
+    let sent={ok:false,note:"새 댓글 없음"}, text="";
+    if(notify&&analyses.length){
+      text=commentKakaoText(analyses);sent=await kakaoNotify(text);
+      DB.ytComments.lastSentAt=sent.ok?Date.now():(DB.ytComments.lastSentAt||0);DB.ytComments.lastOk=!!sent.ok;DB.ytComments.lastNote=sent.note||DB.ytComments.lastNote;saveDB();
+    }
+    return {ok:true,newItems:analyses,comments:data.comments,sent,text};
+  }catch(e){DB.ytComments.lastOk=false;DB.ytComments.lastNote=String(e.message||e);saveDB();throw e;}
 }
 
 // ===== YouTube Analytics API (시청시간·유입경로·유지율) =====
@@ -2132,23 +2224,20 @@ app.post("/api/youtube/daily-review/run",async(req,res)=>{
 // YouTube 댓글 목록. videoId를 생략하면 채널 전체의 최근 댓글을 가져온다.
 app.get("/api/youtube/comments", async (req,res)=>{
   try{
-    const channel=await youtubeChannel();
-    const params={part:"snippet,replies",maxResults:String(Math.max(1,Math.min(100,+(req.query.limit||50)))),order:"time",textFormat:"plainText"};
-    if(req.query.videoId) params.videoId=String(req.query.videoId); else params.allThreadsRelatedToChannelId=channel.id;
-    if(req.query.pageToken) params.pageToken=String(req.query.pageToken);
-    const d=await youtubeApi("commentThreads",params);
-    const comments=(d.items||[]).map(t=>{
-      const top=t.snippet?.topLevelComment||{}, s=top.snippet||{};
-      return {
-        threadId:t.id, id:top.id, videoId:s.videoId||t.snippet?.videoId||"", text:s.textDisplay||s.textOriginal||"",
-        author:s.authorDisplayName||"", authorImage:s.authorProfileImageUrl||"", publishedAt:s.publishedAt||"", updatedAt:s.updatedAt||"",
-        likes:+(s.likeCount||0), moderationStatus:s.moderationStatus||"published", canReply:t.snippet?.canReply!==false,
-        totalReplyCount:+(t.snippet?.totalReplyCount||0),
-        replies:(t.replies?.comments||[]).map(r=>({id:r.id,text:r.snippet?.textDisplay||"",author:r.snippet?.authorDisplayName||"",publishedAt:r.snippet?.publishedAt||""}))
-      };
-    });
-    res.json({ok:true,channel:{id:channel.id,title:channel.snippet?.title||""},comments,nextPageToken:d.nextPageToken||""});
+    const data=await youtubeRecentComments(req.query.limit||50,req.query.videoId||"",req.query.pageToken||"");
+    const byId=Object.fromEntries(((DB.ytComments&&DB.ytComments.analyses)||[]).map(a=>[a.commentId,a]));
+    const comments=data.comments.map(c=>Object.assign({},c,{analysis:byId[c.id]||null}));
+    res.json({ok:true,channel:data.channel,comments,nextPageToken:data.nextPageToken,autoMonitor:{enabled:commentMonitorEnabled(),intervalMinutes:commentMonitorMinutes(),lastCollectedAt:DB.ytComments?.lastCollectedAt||0,lastNewAt:DB.ytComments?.lastNewAt||0}});
   }catch(e){ res.status(500).json({error:String(e.message||e),connectUrl:"/api/connect/youtube"}); }
+});
+
+app.get("/api/youtube/comment-monitor",(req,res)=>{
+  const c=DB.ytComments||{};
+  res.json({enabled:commentMonitorEnabled(),intervalMinutes:commentMonitorMinutes(),paidAiCalls:0,lastAttemptAt:c.lastAttemptAt||0,lastCollectedAt:c.lastCollectedAt||0,lastNewAt:c.lastNewAt||0,lastSentAt:c.lastSentAt||0,lastOk:c.lastOk===true,lastNote:c.lastNote||"",recentAnalyses:(c.analyses||[]).slice(0,20),roles:{analysis:"정유진",delivery:"오세라"},posting:"disabled"});
+});
+app.post("/api/youtube/comment-monitor/run",async(req,res)=>{
+  try{const out=await runYoutubeCommentMonitor(true,true);res.json({ok:out.ok,newCount:(out.newItems||[]).length,analyses:out.newItems||[],sent:out.sent||null,text:out.text||""});}
+  catch(e){res.status(500).json({error:String(e.message||e)});}
 });
 
 // 안전 정책: 이 에이전트는 댓글을 읽고 답글 초안만 만든다.
@@ -2242,6 +2331,9 @@ setInterval(async ()=>{
     }
     if (fixed){ saveDB(); console.log("워치독: 멈춘 작업 "+fixed+"건 자동 마감"); }
   } catch(e){ /* 감시 실패는 무시 */ }
+  // (유튜브 댓글) 새 댓글을 자동 수집해 무료 규칙으로 정확성·반응·위험도를 판단하고
+  // 답글 초안을 카카오로 먼저 보고한다. 실제 댓글 게시·삭제는 실행하지 않는다.
+  try{await runYoutubeCommentMonitor(false,true);}catch(e){logError("youtube-comment-monitor",e);}
   // (유튜브) 강민서가 무료 규칙으로 세부 분석하고 오세라가 매시간 카카오에 보고한다.
   // 근무시간 설정과 무관하게 실행하며, 마지막 시각을 DB에 저장해 재시작 중복 발송을 막는다.
   try{await runHourlyYoutubeReport(false);}catch(e){logError("youtube-hourly-report",e);}
@@ -2411,5 +2503,6 @@ const PORT = process.env.PORT || 3000;
     }
   } catch(e){}
   if(hourlyYoutubeEnabled()) setTimeout(()=>{runHourlyYoutubeReport(false).catch(e=>logError("boot-youtube-hourly",e));},12000);
+  if(commentMonitorEnabled()) setTimeout(()=>{runYoutubeCommentMonitor(false,true).catch(e=>logError("boot-youtube-comments",e));},15000);
   if(dailyYoutubeReviewEnabled()) setTimeout(()=>{runDailyYoutubeGrowthReview(false).catch(e=>logError("boot-youtube-daily",e));},18000);
 })();
