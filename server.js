@@ -53,6 +53,9 @@ const DB_FILE = path.join(DATA_DIR, "db.json");
 const SUPA_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/,"");      // 끝 슬래시·공백 제거
 const SUPA_KEY = (process.env.SUPABASE_KEY || "").replace(/[^A-Za-z0-9._-]/g,"");  // JWT 허용문자만 남김(보이지 않는 문자·개행·공백 전부 제거 → 헤더 오류 방지)
 const SUPA_TABLE = (process.env.SUPABASE_TABLE || "agent_state").trim();
+/* v332: 스스로 하는 일(정기 루틴·학습·브리핑·예약 회의)은 AUTO_WORK=1 을 넣었을 때만 돈다.
+   열쇠를 넣자마자 예전 루틴이 살아나 AI 요금이 나가는 일을 막는다. 사람이 누른 일은 그대로 된다. */
+const AUTO_WORK = /^(1|on|true|yes)$/i.test(String(process.env.AUTO_WORK||"").trim());
 const useSupabase = !!(SUPA_URL && SUPA_KEY);
 function emptyDB(){ return { jobs:[], meetings:[], meetingSchedules:[], patches:[], deptMemory:{}, deptKnowledge:{}, clientProfile:{text:"",at:0,basis:0}, clientLog:[], clientCount:0, scheduled:[], pubSchedules:[], approvals:[], contentApprovals:[], collections:[], lastCollectAt:0, usage:{ in:0, out:0, calls:0 }, usageDaily:{ date:"", in:0, out:0, calls:0 }, usageMonthly:{ month:"", in:0, out:0, calls:0, alerted:"" }, geminiUsage:{ in:0, out:0, calls:0 }, geminiDaily:{ date:"", in:0, out:0, calls:0 }, geminiMonthly:{ month:"", in:0, out:0, calls:0, alerted:"", dayAlerted:"" }, geminiSearchDaily:{ date:"", n:0 }, geminiSearchTotal:0, briefings:[], lastBriefDay:"", briefDone:{ morning:"", evening:"", weekly:"" }, leadDirectives:[], leaderDailyDirective:{}, lastLeaderDirectDay:"", dirFeedback:{}, dailyReview:{}, lastReviewDay:"", nightResearch:{}, lastNightResearchDay:"", staleHandled:{}, lastKShareAt:0, lastTrainAt:{}, lastTrainRoundAt:0, growBurst:{active:false,total:0,done:0}, lastDailyGrowthDay:"", capability:{}, capHistory:[], cloudBackup:null, errors:[], retryQueue:[], state:null, exp:{}, learnIdx:0, autoRunDay:{}, projects:[], pubInbox:[], pageJobs:[], learnJobs:[], patchProposals:[], costApprovals:[], guidelineLog:[], appliedLog:[], lessons:[], projectMeetings:[], updatedAt:0 }; }
 // Supabase REST: 단일 행(id='main')에 전체 상태를 jsonb로 저장 (의존성 0)
@@ -451,6 +454,7 @@ function routineDue(rt, now){
 }
 
 async function runRoutines(){
+  if (!AUTO_WORK) return;
   if (!useSupabase) return;
   const now = kstParts();
   if (now.hour < ROUTINE_MIN_HOUR) return;   // 새벽엔 아무것도 하지 않는다
@@ -535,6 +539,7 @@ async function runRoutines(){
 const DIGEST_HOUR = 21;
 let _digestDay = "";
 async function runDailyDigest(force){
+  if (!AUTO_WORK && !force) return { ok:true, skipped:"자동 꺼짐" };
   if (!useSupabase) return { ok:false, skipped:"supabase" };
   const now = kstParts();
   if (!force){
@@ -608,6 +613,7 @@ setInterval(()=>{ runDailyDigest().catch(e=>console.error("마감 보고 예외:
    — 총괄에게 다 맡기면 총괄이 병목이 되고, 조용히 꺼진 루틴은 원인을 못 찾는다. */
 let _schedDay = "";
 async function opsReviewSchedule(force){
+  if (!AUTO_WORK && !force) return { ok:true, skipped:"자동 꺼짐" };
   if (!useSupabase) return { ok:false, skipped:"supabase" };
   if (!can("ops","schedule.read")) return { ok:false, error:denyNote("ops","schedule.read") };
   const now = kstParts();
@@ -693,6 +699,7 @@ setInterval(()=>{ opsReviewSchedule().catch(e=>console.error("스케줄 점검 �
 const DUTY_HOUR = 7;
 let _dutyDay = "", _dutySig = "";
 async function runDutyCheck(force){
+  if (!AUTO_WORK && !force) return { ok:true, skipped:"자동 꺼짐" };
   if (!useSupabase) return { ok:false, skipped:"supabase" };
   const now = kstParts();
   /* v324: 렌더 무료 서버는 수시로 다시 뜬다. 그때 머릿속 기억이 지워져
@@ -9260,7 +9267,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v331";
+const SERVER_VERSION = "v332";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
@@ -9272,13 +9279,13 @@ app.get("/api/ping", (req,res)=>{
   // 핑 시각을 가끔만 저장(매 핑마다 저장하면 낭비) — 재시작 후에도 cron 작동 확인 가능
   if (Date.now() - _lastPingSavedAt > 10*60000){ _lastPingSavedAt = Date.now(); DB.lastPingAt = _lastPingAt; try{ saveDB(); }catch(e){} }
   const col = (DB.state && DB.state.collect) || {};
-  const on = col.everyMin > 0;
+  const on = AUTO_WORK && col.everyMin > 0;
   const working = (function(){ try{ return isWorking(); }catch(e){ return true; } })();
   const sinceMin = DB.lastCollectAt ? Math.round((Date.now()-DB.lastCollectAt)/60000) : null;
   const due = on && working && (Date.now() - (DB.lastCollectAt||0) >= col.everyMin*60000);
   if (due) { runAutoCycle().catch(e=>logError("ping-autocycle", e)); } // 핑이 트리거가 되어 평소 수행이 이어짐
-  checkStaleDepts().catch(e=>logError("ping-stale", e)); // 서버가 깰 때마다 24h+ 정체 부서를 팀장이 점검·재지시
-  res.json({ ok:true, awake:true, keepAlive:KEEPALIVE_ON, working, autonomy:{ on, everyMin:col.everyMin||0, lastRunMinAgo:sinceMin, ranNow:!!due }, gemini:geminiRateInfo(), ts:Date.now() });
+  if (AUTO_WORK) checkStaleDepts().catch(e=>logError("ping-stale", e)); // 서버가 깰 때마다 24h+ 정체 부서를 팀장이 점검·재지시
+  res.json({ ok:true, awake:true, keepAlive:KEEPALIVE_ON, autoWork:AUTO_WORK, working, autonomy:{ on, everyMin:col.everyMin||0, lastRunMinAgo:sinceMin, ranNow:!!due }, gemini:geminiRateInfo(), ts:Date.now() });
 });
 // 진단: 브라우저로 열어 cron·키·학습 상태를 한눈에 확인 (값은 노출하지 않고 설정 여부만)
 app.get("/api/diag", (req,res)=>{
@@ -14232,6 +14239,7 @@ setInterval(async ()=>{
   } catch(e){ /* 감시 실패는 무시 */ }
   // (0) 예약 회의: 근무시간과 무관하게 지정 시각(KST)에 실행
   const hm = kstHHMM(), day = kstDay(), dow = kstDow(), nowMs = Date.now();
+  if (AUTO_WORK) {   // v332: 이 안은 전부 스스로 하는 일. 사람이 잡아 둔 예약은 아래에서 그대로 돈다
   const autoOK = geminiAutoAllowed(); // Gemini 월 예산(₩) 안에서만 자동 지능작업 수행(초과 시 잠시 멈춤·다음날/다음달 재개)
   const leaderAuto = autoOK && ((DB.state||{}).leaderAutoOn === true); // 기본 OFF: 자동 백그라운드 지능작업(토큰 소모)은 사용자가 명시적으로 켤 때만 실행. 수동 URL 학습은 이 스위치와 무관하게 항상 동작.
   // v249: 【매일 자동학습】 — 비싼 자동작업(리뷰·분석·개선제안·에버그린)과 분리한 저비용 학습 라인.
@@ -14543,6 +14551,7 @@ setInterval(async ()=>{
     }).catch(e=>logError("scheduled-meeting", e));
     }
   }
+  }
   // 🔄 선순환 예약 실행 (내가 지정한 것만 — 자동학습 스위치와 무관하게 항상 실행)
   try{
     for (const rv of (DB.cycleReservations||[])){
@@ -14604,7 +14613,7 @@ setInterval(async ()=>{
   if (rq.length) saveDB();
   // (2) 자율수행: 지시가 있는 부서는 매 주기 각자 동시 수행 + 지시 없는 부서는 한 부서씩 돌아가며 트렌드 학습
   const col = DB.state && DB.state.collect;
-  if (col && col.everyMin > 0 && Date.now() - (DB.lastCollectAt||0) >= col.everyMin*60000) {
+  if (AUTO_WORK && col && col.everyMin > 0 && Date.now() - (DB.lastCollectAt||0) >= col.everyMin*60000) {
     try { await runAutoCycle(); } catch(e){ console.error("auto-cycle error", e); }
   }
 }, 60000);
@@ -15278,7 +15287,7 @@ const PORT = process.env.PORT || 3000;
   // 서버가 깨어나면(콜드스타트 포함) 밀린 자율수행을 한 번 따라잡아 '평소 수행'이 이어지게
   try {
     const col = DB.state && DB.state.collect;
-    if (col && col.everyMin > 0 && (Date.now() - (DB.lastCollectAt||0) >= col.everyMin*60000) && isWorking()) {
+    if (AUTO_WORK && col && col.everyMin > 0 && (Date.now() - (DB.lastCollectAt||0) >= col.everyMin*60000) && isWorking()) {
       setTimeout(()=>{ runAutoCycle().then(()=>console.log("부팅 후 밀린 자율수행 1회 실행")).catch(e=>logError("boot-autocycle", e)); }, 8000);
     }
   } catch(e){}
