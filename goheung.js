@@ -1,6 +1,12 @@
 // 고흥 소식(v343): 지역 신문·기업마당·관광 공지에서 고흥에 관한 것을 한 시간마다 모아 쌓는다
 // 고흥군청 홈페이지는 자동 읽기를 막아 두어 읽지 않는다. 화면에 바로 가는 단추만 둔다
+import fs from "fs";
 import { robotsOk, get, FEEDS } from "./paper.js";
+const LOANS = JSON.parse(fs.readFileSync(new URL("./loans.json", import.meta.url), "utf8"));
+// 대출·정책자금 소식. 집·가계 대출이나 사기 기사는 뺀다
+export const isLoan = t => /융자|정책자금|정책금융|이차보전|이자\s*(차액|지원)|특례보증|특별보증|진흥기금|육성자금|경영안정자금|저리|저금리 대출|대환대출/.test(t) && !/주담대|주택담보|전세|가계대출|사기|피싱|구속|재판/.test(t);
+const loanFit = t => /농|축산|어업|어민|수산|소상공|자영업|소공인|1인|전남|고흥|보성|순천|여수|청년/.test(t);
+const otherTown = t => /^(\[[^\]]*\]\s*)?(서울|부산|대구|인천|대전|울산|세종|경기|강원|충북|충남|전북|경북|경남|제주|경주|포항|창원|수원|성남|용인|청주|천안|전주|군산|익산|안동|구미|김해|진주|원주|춘천|강릉)/.test(t);
 const LOCAL = [
   ["남도신문", "https://www.newsjn.co.kr/rss/allArticle.xml"], ["굿모닝투데이", "https://www.gmitoday.com/rss/allArticle.xml"], ["데일리비즈온", "https://www.dailybizon.com/rss/allArticle.xml"],
   ["뉴스워커", "https://www.newsworker.co.kr/rss/allArticle.xml"], ["내외일보", "https://www.naewoeilbo.com/rss/allArticle.xml"],
@@ -41,9 +47,10 @@ export function installGoheung(app, x){
     const ok = async url => { const u = new URL(url); if (robots[u.origin] === undefined) robots[u.origin] = await get(u.origin + "/robots.txt", 9000).catch(e => { if (e.status >= 400 && e.status < 500) return ""; return { why: e.name === "AbortError" ? "응답 없음" : String((e.cause && (e.cause.code || e.cause.message)) || e.message).slice(0, 40) }; }); if (robots[u.origin].why) throw new Error("연결 안 됨: " + robots[u.origin].why); if (!robotsOk(robots[u.origin], u.pathname + u.search)) throw new Error("사이트가 자동 읽기를 막음"); };
     const mark = (by, good, c, err) => { g.src[by] = { ok: good, n: c, err: err || "", at: Date.now() }; }, bad = e => String(e.name === "AbortError" ? "응답이 늦음" : e.message || e).slice(0, 60);
     try {
-      const L = LOCAL.concat(FEEDS.filter(f => /농|지역|먹거리/.test(f[2])).map(f => [f[0], f[1]]));
+      const L = LOCAL.concat(FEEDS.filter(f => /농|지역|먹거리|경제/.test(f[2])).map(f => [f[0], f[1]]));
       for (const [by, url] of L){ try { await ok(url); const rows = rss(await get(url)).filter(r => r.title && /^https?:/.test(r.url)); if (!rows.length) throw new Error("읽을 수 없는 모양"); let c = 0;
-          for (const r of rows) if (isGo(r.title) || isGo(String(r.text).slice(0, 160))){ c++; n += add(m, { type: kindOf(r.title), title: r.title.slice(0, 140), url: r.url, by, at: r.postedAt && r.postedAt < Date.now() + 36e5 ? r.postedAt : Date.now(), text: String(r.text || "").replace(/\s+/g, " ").slice(0, 160) }); } mark(by, true, c); } catch (e) { mark(by, false, 0, bad(e)); } }
+          for (const r of rows) if (!isGo(r.title) && isLoan(r.title) && loanFit(r.title + " " + String(r.text).slice(0, 160)) && !otherTown(r.title)) n += add(m, { type: "자금", title: r.title.slice(0, 140), url: r.url, by, at: r.postedAt && r.postedAt < Date.now() + 36e5 ? r.postedAt : Date.now(), text: String(r.text || "").replace(/\s+/g, " ").slice(0, 160) });
+          for (const r of rows) if (isGo(r.title) || isGo(String(r.text).slice(0, 160))){ c++; n += add(m, { type: isLoan(r.title) ? "자금" : kindOf(r.title), title: r.title.slice(0, 140), url: r.url, by, at: r.postedAt && r.postedAt < Date.now() + 36e5 ? r.postedAt : Date.now(), text: String(r.text || "").replace(/\s+/g, " ").slice(0, 160) }); } mark(by, true, c); } catch (e) { mark(by, false, 0, bad(e)); } }
       if (Date.now() - (g.bizAt || 0) > 5 * 36e5){ const by = BIZ; try { let c = 0, tot = 0; let pages = g.bizFull ? 4 : 24;
           for (let p = 1; p <= pages; p++){ const url = BIZURL + p; await ok(url); const rows = parseBiz(await get(url, 25000)); if (p === 1 && !rows.length) throw new Error("목록 모양이 바뀜"); tot += rows.length; if (p === 1) pages = Math.min(80, Math.ceil((g.bizFull ? 200 : 1200) / rows.length));   // 한 쪽에 몇 건씩 오는지에 맞춘다
             const k = bizRows(m, rows); c += k[0]; n += k[1];
@@ -74,7 +81,7 @@ export function installGoheung(app, x){
     if (p >= w.last || rows.length < 10){ g.pcFull = true; await store.put(F, Buffer.from(JSON.stringify(m)), "application/json").catch(() => {}); console.log("지원사업(PC): 공고 " + w.tot + "건 중 " + w.c + "건, 새것 " + w.n); end(true); } return true;
   }
   setTimeout(() => sweep(), +x.bootMs || 40000); setInterval(() => { const h = kstNow().getUTCHours(); if (h >= 5 && h <= 23 && Date.now() - (G().at || 0) > 55 * 60000) sweep(); }, 5 * 60000);
-  app.get("/api/goheung", async (req, res) => { try { const m = await load(), g = G(); res.json({ ok: true, today: kstDay(), at: g.at || 0, busy, items: m.items.map(({ seen, id, ...i }) => i), src: Object.entries(g.src).map(([k, v]) => ({ name: k, ok: v.ok, n: v.n, err: v.err })) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
+  app.get("/api/goheung", async (req, res) => { try { const m = await load(), g = G(); res.json({ ok: true, loans: LOANS, today: kstDay(), at: g.at || 0, busy, items: m.items.map(({ seen, id, ...i }) => i.type === "지원" && isLoan(i.title) ? Object.assign({ loan: 1 }, i) : i), src: Object.entries(g.src).map(([k, v]) => ({ name: k, ok: v.ok, n: v.n, err: v.err })) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   return { sweep, pcJobs, pcRead, wait: async () => { for (let i = 0; i < 90 && (busy || !G().at); i++) await new Promise(r => setTimeout(r, 2000)); },
-    recent: async h => (await load()).items.filter(i => i.type !== "지원" && Date.now() - i.at < h * 36e5), due: async () => (await load()).items.filter(i => i.type === "지원" && i.end).sort((a, b) => a.end < b.end ? -1 : 1) };
+    recent: async h => (await load()).items.filter(i => i.type !== "지원" && (i.type !== "자금" || isGo(i.title)) && Date.now() - i.at < h * 36e5), due: async () => (await load()).items.filter(i => i.type === "지원" && i.end).sort((a, b) => a.end < b.end ? -1 : 1) };
 }

@@ -15,9 +15,9 @@ const UA = "MinanfarmPaper/1.0 (personal RSS reader)";
 const WATCH0 = ["고흥", "유자", "석류", "마늘", "미역", "한우", "쌀값", "농산물 온라인"];
 const NOWORD = new Set("오늘 내일 올해 내년 지난해 지난 이번 관련 위해 대한 통해 최대 최고 추진 개최 진행 발표 지원 확대 강화 운영 선정 실시 참여 기자 뉴스 단독 종합 속보 사진 포토 인사 부고 우리 한국 국내 전국 정부 장관 대표 사업 센터 이상 이하 이후 이전 가장 모두 함께 새해 연말 성탄 크리스마스 12월 11월 1월 24일 25일 26일 2026 2027 나선다 나서 한다 된다 있다 없다 the and for".split(" "));
 const words = t => [...new Set(String(t).replace(/[^0-9A-Za-z가-힣%\s]/g, " ").split(/\s+/).map(w => w.replace(/(으로|에서|에게|까지|부터|이다|한다|했다|하는|하고|에도|이나|라고|은|는|이|가|을|를|의|에|로|와|과|도|만)$/, m => w.length - m.length >= 2 ? "" : m)).filter(w => w.length >= 2 && !NOWORD.has(w) && !/^\d+[년월일시분명개%]*$/.test(w)))];
-const nums = t => (String(t).match(/\d[\d,]*(?:\.\d+)?/g) || []).map(n => n.replace(/,/g, "").replace(/\.0+$/, ""));
+export const nums = t => (String(t).match(/\d[\d,]*(?:\.\d+)?/g) || []).map(n => n.replace(/,/g, "").replace(/\.0+$/, ""));
 const inc = (t, w) => w.split(" ").every(z => t.includes(z));   // 두 낱말이면 둘 다 나온 것만
-const sents = t => String(t || "").split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+export const sents = t => String(t || "").split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
 const ADVICE = /(매수|매도|사세요|파세요|담으세요|추천\s*종목|목표\s*주가|목표가|투자하(세요|면 좋)|지금이 기회|사야|팔아야)/;
 
 export function robotsOk(txt, path){
