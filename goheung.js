@@ -3,10 +3,10 @@
 import { robotsOk, get, FEEDS } from "./paper.js";
 const LOCAL = [
   ["남도신문", "https://www.newsjn.co.kr/rss/allArticle.xml"], ["굿모닝투데이", "https://www.gmitoday.com/rss/allArticle.xml"], ["데일리비즈온", "https://www.dailybizon.com/rss/allArticle.xml"],
-  ["전남인터넷신문", "http://www.jnnews.co.kr/rss/allArticle.xml"], ["뉴스워커", "https://www.newsworker.co.kr/rss/allArticle.xml"], ["내외일보", "https://www.naewoeilbo.com/rss/allArticle.xml"],
-  ["민주신문", "https://www.iminju.net/rss/allArticle.xml"], ["이코노믹포스트", "https://www.economicpost.co.kr/rss/rss_news.php"], ["뉴스핌 전국", "https://www.newspim.com/rss/society.xml"],
-  ["광주일보", "http://www.kwangju.co.kr/rss/allArticle.xml"], ["무등일보", "https://www.mdilbo.com/rss/allArticle.xml"], ["광남일보", "https://www.gwangnam.co.kr/rss/allArticle.xml"], ["전남일보", "https://www.jnilbo.com/rss/allArticle.xml"],
-  ["전라도뉴스", "https://www.jeolladonews.com/rss/allArticle.xml"], ["순천광장신문", "https://www.agoranews.kr/rss/allArticle.xml"], ["남도방송", "https://www.nbntv.co.kr/rss/allArticle.xml"], ["뉴스1 전남", "https://www.news1.kr/rss/local.xml"], ["프레시안 전국", "https://www.pressian.com/api/v3/site/rss/section/5"]
+  ["뉴스워커", "https://www.newsworker.co.kr/rss/allArticle.xml"], ["내외일보", "https://www.naewoeilbo.com/rss/allArticle.xml"],
+  ["민주신문", "https://www.iminju.net/rss/allArticle.xml"], ["이코노믹포스트", "https://www.economicpost.co.kr/rss/rss_news.php"],
+  ["광주일보", "http://www.kwangju.co.kr/rss/allArticle.xml"], ["광남일보", "https://www.gwangnam.co.kr/rss/allArticle.xml"], ["전남일보", "https://www.jnilbo.com/rss/allArticle.xml"],
+  ["전라도뉴스", "https://www.jeolladonews.com/rss/allArticle.xml"], ["순천광장신문", "https://www.agoranews.kr/rss/allArticle.xml"], ["남도방송", "https://www.nbntv.co.kr/rss/allArticle.xml"], ["프레시안 전국", "https://www.pressian.com/api/v3/site/rss/section/5"]
 ];
 const BOARDS = [["고흥관광 공지", "https://tour.goheung.go.kr/front/M0000037/article/list.do", "공지"], ["고흥군의회 공지", "https://council.goheung.go.kr/main/board/2/60", "공지"]];
 export const isGo = t => /(^|[^가-힣])고흥|전남\s*고흥|고흥군/.test(String(t || ""));
@@ -35,7 +35,7 @@ export function installGoheung(app, x){
   }
   async function sweep(){
     if (busy) return; busy = true; const g = G(), m = await load(), robots = {}; let n = 0;
-    const ok = async url => { const u = new URL(url); if (robots[u.origin] === undefined) robots[u.origin] = await get(u.origin + "/robots.txt", 9000).catch(e => { if (e.status >= 400 && e.status < 500) return ""; return null; }); if (robots[u.origin] === null) throw new Error("규칙 파일을 읽지 못함"); if (!robotsOk(robots[u.origin], u.pathname + u.search)) throw new Error("사이트가 자동 읽기를 막음"); };
+    const ok = async url => { const u = new URL(url); if (robots[u.origin] === undefined) robots[u.origin] = await get(u.origin + "/robots.txt", 9000).catch(e => { if (e.status >= 400 && e.status < 500) return ""; return { why: e.name === "AbortError" ? "응답 없음" : String((e.cause && (e.cause.code || e.cause.message)) || e.message).slice(0, 40) }; }); if (robots[u.origin].why) throw new Error("연결 안 됨: " + robots[u.origin].why); if (!robotsOk(robots[u.origin], u.pathname + u.search)) throw new Error("사이트가 자동 읽기를 막음"); };
     const mark = (by, good, c, err) => { g.src[by] = { ok: good, n: c, err: err || "", at: Date.now() }; }, bad = e => String(e.name === "AbortError" ? "응답이 늦음" : e.message || e).slice(0, 60);
     try {
       const L = LOCAL.concat(FEEDS.filter(f => /농|지역|먹거리/.test(f[2])).map(f => [f[0], f[1]]));
@@ -53,6 +53,7 @@ export function installGoheung(app, x){
           if (!c) throw new Error("목록 모양이 달라 읽지 못함"); mark(by, true, c); } catch (e) { mark(by, false, 0, bad(e)); } }
       const today = kstDay(); m.items = m.items.filter(i => i.type === "지원" ? (i.end ? i.end >= today : Date.now() - i.at < 60 * 864e5) : Date.now() - i.at < 60 * 864e5).sort((a, b) => b.at - a.at).slice(0, 900); m.at = Date.now();
       await store.put(F, Buffer.from(JSON.stringify(m)), "application/json"); g.at = Date.now(); saveDB();
+      console.log("고흥 새 제목: " + m.items.slice(0, 12).map(i => i.type + "/" + i.title.slice(0, 40)).join(" | "));
       const s = Object.entries(g.src), no = s.filter(([, v]) => !v.ok); console.log("고흥 소식: 새것 " + n + "건 · 모두 " + m.items.length + "건 · 소식통 " + (s.length - no.length) + "/" + s.length + (no.length ? " · 못 읽음: " + no.map(([k, v]) => k + "(" + v.err + ")").join(", ") : ""));
     } catch (e) { console.warn("고흥 소식 실패:", String(e.message || e)); } finally { busy = false; }
   }
