@@ -56,6 +56,8 @@ const SUPA_TABLE = (process.env.SUPABASE_TABLE || "agent_state").trim();
 /* v332: 스스로 하는 일(정기 루틴·학습·브리핑·예약 회의)은 AUTO_WORK=1 을 넣었을 때만 돈다.
    열쇠를 넣자마자 예전 루틴이 살아나 AI 요금이 나가는 일을 막는다. 사람이 누른 일은 그대로 된다. */
 const AUTO_WORK = /^(1|on|true|yes)$/i.test(String(process.env.AUTO_WORK||"").trim());
+/* v335: 새 방식 열쇠(sb_secret_…)는 JWT 가 아니라서 Authorization 으로 보내면 거절된다. 옛 열쇠(eyJ…)일 때만 함께 보낸다. */
+const SUPA_AUTH = SUPA_KEY.startsWith("eyJ") ? { Authorization:"Bearer "+SUPA_KEY } : {};
 const useSupabase = !!(SUPA_URL && SUPA_KEY);
 function emptyDB(){ return { jobs:[], meetings:[], meetingSchedules:[], patches:[], deptMemory:{}, deptKnowledge:{}, clientProfile:{text:"",at:0,basis:0}, clientLog:[], clientCount:0, scheduled:[], pubSchedules:[], approvals:[], contentApprovals:[], collections:[], lastCollectAt:0, usage:{ in:0, out:0, calls:0 }, usageDaily:{ date:"", in:0, out:0, calls:0 }, usageMonthly:{ month:"", in:0, out:0, calls:0, alerted:"" }, geminiUsage:{ in:0, out:0, calls:0 }, geminiDaily:{ date:"", in:0, out:0, calls:0 }, geminiMonthly:{ month:"", in:0, out:0, calls:0, alerted:"", dayAlerted:"" }, geminiSearchDaily:{ date:"", n:0 }, geminiSearchTotal:0, briefings:[], lastBriefDay:"", briefDone:{ morning:"", evening:"", weekly:"" }, leadDirectives:[], leaderDailyDirective:{}, lastLeaderDirectDay:"", dirFeedback:{}, dailyReview:{}, lastReviewDay:"", nightResearch:{}, lastNightResearchDay:"", staleHandled:{}, lastKShareAt:0, lastTrainAt:{}, lastTrainRoundAt:0, growBurst:{active:false,total:0,done:0}, lastDailyGrowthDay:"", capability:{}, capHistory:[], cloudBackup:null, errors:[], retryQueue:[], state:null, exp:{}, learnIdx:0, autoRunDay:{}, projects:[], pubInbox:[], pageJobs:[], learnJobs:[], patchProposals:[], costApprovals:[], guidelineLog:[], appliedLog:[], lessons:[], projectMeetings:[], updatedAt:0 }; }
 // Supabase REST: 단일 행(id='main')에 전체 상태를 jsonb로 저장 (의존성 0)
@@ -63,7 +65,7 @@ function emptyDB(){ return { jobs:[], meetings:[], meetingSchedules:[], patches:
 //   create table agent_state ( id text primary key, data jsonb, updated_at bigint );
 async function supaLoad(){
   const r = await fetch(SUPA_URL+"/rest/v1/"+SUPA_TABLE+"?id=eq.main&select=data", {
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY }
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH }
   });
   if (!r.ok) throw new Error("supaLoad HTTP "+r.status+": "+(await r.text().catch(()=>"")).slice(0,120));
   const rows = await r.json();
@@ -73,7 +75,7 @@ async function supaLoad(){
 async function supaSave(data){
   const r = await fetch(SUPA_URL+"/rest/v1/"+SUPA_TABLE+"?on_conflict=id", {
     method:"POST",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY, "Content-Type":"application/json", Prefer:"resolution=merge-duplicates" },
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH, "Content-Type":"application/json", Prefer:"resolution=merge-duplicates" },
     body: JSON.stringify([{ id:"main", data, updated_at:Date.now() }])
   });
   if (!r.ok) throw new Error("supaSave HTTP "+r.status+": "+(await r.text().catch(()=>"")).slice(0,120));
@@ -84,7 +86,7 @@ async function supaSave(data){
 async function supaSaveBackup(b){
   const r = await fetch(SUPA_URL+"/rest/v1/"+SUPA_TABLE+"?on_conflict=id", {
     method:"POST",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY, "Content-Type":"application/json", Prefer:"resolution=merge-duplicates" },
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH, "Content-Type":"application/json", Prefer:"resolution=merge-duplicates" },
     body: JSON.stringify([{ id:"backup", data:b, updated_at:Date.now() }])
   });
   if (!r.ok) throw new Error("supaSaveBackup HTTP "+r.status+": "+(await r.text().catch(()=>"")).slice(0,120));
@@ -92,7 +94,7 @@ async function supaSaveBackup(b){
 }
 async function supaLoadBackup(){
   const r = await fetch(SUPA_URL+"/rest/v1/"+SUPA_TABLE+"?id=eq.backup&select=data", {
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY }
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH }
   });
   if (!r.ok) throw new Error("supaLoadBackup HTTP "+r.status);
   const rows = await r.json();
@@ -112,7 +114,7 @@ async function fetchDuePublishes(){
     + "?publish_status=eq.scheduled&scheduled_at=lte." + encodeURIComponent(now)
     + "&select=generation_id,topic,ai_raw_output,human_modified_output,channel_outputs,target_channel,threads_chain"
     + "&limit=10";
-  const r = await fetch(url, { headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY } });
+  const r = await fetch(url, { headers:{ apikey:SUPA_KEY, ...SUPA_AUTH } });
   if (!r.ok) throw new Error("fetchDue HTTP "+r.status);
   return await r.json();
 }
@@ -120,7 +122,7 @@ async function fetchDuePublishes(){
 async function markPublish(id, patch){
   await fetch(SUPA_URL+"/rest/v1/"+PUBLISH_TABLE+"?generation_id=eq."+id, {
     method:"PATCH",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY, "Content-Type":"application/json" },
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH, "Content-Type":"application/json" },
     body: JSON.stringify(patch)
   });
 }
@@ -420,7 +422,7 @@ function routineDiagnose(msg){
   if (/PGRST|relation .* does not exist|42P01/i.test(m))
     return { why:"작업표에 필요한 칸이 없습니다", todo:"v306 마이그레이션 SQL을 아직 안 돌리셨는지 확인해 주세요" };
   if (/401|403|JWT|apikey|RLS/i.test(m))
-    return { why:"데이터베이스 접근이 거부됐습니다", todo:"렌더 환경변수의 service_role 키를 확인해 주세요" };
+    return { why:"데이터베이스 접근이 거부됐습니다", todo:"렌더 환경변수 SUPABASE_KEY 에 Supabase 의 Secret key 가 들어 있는지 확인해 주세요" };
   if (/429|rate.?limit|quota|overload/i.test(m))
     return { why:"AI 호출 한도에 걸렸습니다", todo:"잠시 뒤 자동으로 다시 시도합니다. 계속되면 무료 풀 키를 늘려 주세요" };
   if (/timeout|ETIMEDOUT|ECONNRESET|fetch failed|ENOTFOUND/i.test(m))
@@ -845,7 +847,7 @@ const TH_POLL_MS = 10 * 60 * 1000;   // 댓글 감시 주기
 
 async function supaSelect(table, query){
   const r = await fetch(SUPA_URL+"/rest/v1/"+table+"?"+query, {
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY }
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH }
   });
   if (!r.ok) throw new Error(table+" select HTTP "+r.status);
   return await r.json();
@@ -853,7 +855,7 @@ async function supaSelect(table, query){
 async function supaInsert(table, row){
   const r = await fetch(SUPA_URL+"/rest/v1/"+table, {
     method:"POST",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
               "Content-Type":"application/json", Prefer:"return=minimal" },
     body: JSON.stringify([row])
   });
@@ -1008,7 +1010,7 @@ const PIPE_MAX_REVISIONS  = Number(process.env.MAX_REVISIONS || 3);
 async function supaPatch(table, query, patch){
   const r = await fetch(SUPA_URL+"/rest/v1/"+table+"?"+query, {
     method:"PATCH",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
               "Content-Type":"application/json", Prefer:"return=minimal" },
     body: JSON.stringify(patch)
   });
@@ -1018,7 +1020,7 @@ async function supaPatch(table, query, patch){
 async function supaInsertReturn(table, row){
   const r = await fetch(SUPA_URL+"/rest/v1/"+table, {
     method:"POST",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
               "Content-Type":"application/json", Prefer:"return=representation" },
     body: JSON.stringify([row])
   });
@@ -2942,7 +2944,7 @@ app.post("/api/cs/delete", async (req,res)=>{
     const id = String(req.body?.cs_id||"");
     if (!id) return res.status(400).json({ ok:false, error:"cs_id 가 필요합니다" });
     const r = await fetch(SUPA_URL+"/rest/v1/"+CS_TABLE+"?cs_id=eq."+encodeURIComponent(id), {
-      method:"DELETE", headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY } });
+      method:"DELETE", headers:{ apikey:SUPA_KEY, ...SUPA_AUTH } });
     res.json({ ok: r.ok });
   }catch(e){ res.status(500).json({ ok:false, error:String(e&&e.message||e) }); }
 });
@@ -3202,7 +3204,7 @@ app.post("/api/services/delete", async (req,res)=>{
     const id = String(req.body?.service_id||"");
     if (!id) return res.status(400).json({ ok:false, error:"service_id 가 필요합니다" });
     const r = await fetch(SUPA_URL+"/rest/v1/"+SVC_TABLE+"?service_id=eq."+encodeURIComponent(id), {
-      method:"DELETE", headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY } });
+      method:"DELETE", headers:{ apikey:SUPA_KEY, ...SUPA_AUTH } });
     res.json({ ok: r.ok });
   }catch(e){ res.status(500).json({ ok:false, error:String(e&&e.message||e) }); }
 });
@@ -3941,7 +3943,7 @@ app.post("/api/routines/run", async (req,res)=>{
 async function supaDeleteRow(table, query){
   const r = await fetch(SUPA_URL+"/rest/v1/"+table+"?"+query, {
     method:"DELETE",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY, Prefer:"return=minimal" }
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH, Prefer:"return=minimal" }
   });
   if (!r.ok) throw new Error("삭제 실패 HTTP "+r.status);
   return true;
@@ -4208,12 +4210,12 @@ async function supaProbe(){
   if(!useSupabase) return { ok:false, note:"미설정 — 재배포 시 데이터 유실 가능" };
   try{
     const r = await fetch(SUPA_URL+"/rest/v1/"+SUPA_TABLE+"?id=eq.main&select=id,updated_at", {
-      headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY }
+      headers:{ apikey:SUPA_KEY, ...SUPA_AUTH }
     });
     if(!r.ok){
       const t = (await r.text()||"").slice(0,120);
       let hint = "";
-      if(r.status===401||r.status===403) hint = " (키 권한 확인: service_role 권장)";
+      if(r.status===401||r.status===403) hint = " (SUPABASE_KEY 확인: Supabase 의 Secret key 여야 합니다)";
       else if(r.status===404) hint = " (테이블 '"+SUPA_TABLE+"' 없음 — SQL로 생성 필요)";
       return { ok:false, note:"연결 실패 HTTP "+r.status+hint+(t?(" · "+t):"") };
     }
@@ -4294,7 +4296,7 @@ function noteSaveFail(e){
   if (_saveFailStreak >= 3 && (Date.now() - _saveAlertedAt > 3600000)){
     _saveAlertedAt = Date.now();
     const hint = /42501|row-level security/i.test(_lastSaveErr)
-      ? "\n\n원인: Supabase RLS 정책이 쓰기를 막고 있어요.\n해결: Render 환경변수 SUPABASE_KEY 를 Supabase의 service_role 키로 바꾸세요."
+      ? "\n\n원인: Supabase RLS 정책이 쓰기를 막고 있어요.\n해결: Render 환경변수 SUPABASE_KEY 를 Supabase 의 Secret key(sb_secret_…)로 바꾸세요."
       : "";
     kakaoNotify("🚨 데이터 저장 실패가 계속되고 있어요 ("+_saveFailStreak+"회)\n"+_lastSaveErr+hint).catch(()=>{});
   }
@@ -7332,7 +7334,7 @@ async function logExchange(rec){
   try {
     await fetch(SUPA_URL+"/rest/v1/agent_exchanges", {
       method:"POST",
-      headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+      headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
                 "Content-Type":"application/json", Prefer:"return=minimal" },
       body: JSON.stringify([rec])
     });
@@ -7368,7 +7370,7 @@ async function flushArchive(){
   try {
     const r = await fetch(SUPA_URL+"/rest/v1/archive", {
       method:"POST",
-      headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+      headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
                 "Content-Type":"application/json", Prefer:"return=minimal" },
       body: JSON.stringify(batch)
     });
@@ -7430,7 +7432,7 @@ async function queueLearning(dept, source, trigger, resultText){
         { from:"auto_pass", source, trigger:String(trigger||"").slice(0,300) });
       await fetch(SUPA_URL+"/rest/v1/"+LR_TABLE, {
         method:"POST",
-        headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+        headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
                   "Content-Type":"application/json", Prefer:"return=minimal" },
         body: JSON.stringify([{
           dept, dept_name:(AGENTS[dept]?(AGENTS[dept].no+" "+AGENTS[dept].kr):dept),
@@ -7445,7 +7447,7 @@ async function queueLearning(dept, source, trigger, resultText){
 
   await fetch(SUPA_URL+"/rest/v1/"+LR_TABLE, {
     method:"POST",
-    headers:{ apikey:SUPA_KEY, Authorization:"Bearer "+SUPA_KEY,
+    headers:{ apikey:SUPA_KEY, ...SUPA_AUTH,
               "Content-Type":"application/json", Prefer:"return=minimal" },
     body: JSON.stringify([{
       dept: dept,
@@ -9274,7 +9276,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v334";
+const SERVER_VERSION = "v335";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
@@ -9325,7 +9327,7 @@ app.get("/api/diag", (req,res)=>{
         if(!useSupabase) return "파일 모드(Supabase 미설정)";
         if(_lastSaveErr){
           const rls = /42501|row-level security/i.test(_lastSaveErr);
-          return "❌ 저장 실패("+_saveFailStreak+"회): "+_lastSaveErr + (rls ? "  → 해결: Render의 SUPABASE_KEY를 Supabase service_role 키로 교체하세요" : "");
+          return "❌ 저장 실패("+_saveFailStreak+"회): "+_lastSaveErr + (rls ? "  → 해결: Render의 SUPABASE_KEY를 Supabase 의 Secret key(sb_secret_…)로 교체하세요" : "");
         }
         return _lastSaveOkAt ? ("✅ 저장 성공 — 마지막 "+new Date(_lastSaveOkAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}))
                              : "⏳ 아직 저장 시도 없음(작업하면 저장됨)";
