@@ -10,6 +10,8 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@ffmpeg-installer/linux-x64": "4.1.0",
+    "@napi-rs/canvas": "1.2.1",
     "cors": "^2.8.6",
     "express": "^4.22.2",
     "web-push": "^3.6.7"

@@ -175,7 +175,8 @@ export async function newKorean(used, ask, parse){
   return { key: o.join("/"), answer: String(j.answer).trim(), wrong: String(j.wrong), right: String(j.right), scene: String(j.scene||""), memory: String(j.memory), aiMade: true };
 }
 
-export const OPEN_MAX = 7;   // 검수 안 한 것이 이만큼 쌓이면 쉬었다 간다
+export const OPEN_MAX = 30;   // 검수 안 한 것이 이만큼 쌓이면 쉬었다 간다
+import { installStudioFinal } from "./studio-final.js";
 export function installStudioDaily(app, x){
   const { getDB, saveDB, kstDay, kstNow, ask, parse, hasAI, archive } = x;
   const NAME = { korean: "말맞춤", dark: "동심파괴" };
@@ -183,6 +184,7 @@ export function installStudioDaily(app, x){
   const conf = st => { const c = ((((getDB().state||{}).studios) || {})[st]) || {}; return { on: c.autoEnabled !== false, n: Math.max(1, Math.min(3, +c.dailyTarget || 1)) }; };
   const open = st => getDB().studioQueue.filter(q => q.studio === st && q.status !== "completed" && q.status !== "duplicate");
   let busy = {};
+  const final = installStudioFinal(app, Object.assign({}, x, { find: k => KN_LIST.find(t => t.key === k), nextTopic: async () => { const s = S().korean, used = s.used.map(u => u.key).concat(getDB().studioQueue.filter(q => q.studio === "korean").map(q => q.key)); const t = KN_LIST.find(t => !used.includes(t.key)) || await newKorean(used, ask, parse); s.used.push({ key: t.key, thesis: "", at: Date.now() }); return t; } }));
   async function make(st){
     const s = S()[st], db = getDB(), day = kstDay(), seen = db.studioQueue.filter(q => q.studio === st).map(q => q.key);
     let topic, usedKeys = s.used.map(u => u.key).concat(seen);
@@ -204,14 +206,15 @@ export function installStudioDaily(app, x){
     }
     const item = { id: st + "_" + day.replace(/-/g,"") + "_" + Date.now().toString(36), studio: st, key: topic.key, day, at: Date.now(), status: "draft-ready", automatic: true };
     if (!topic.builtin) item.topic = topic;
-    getDB().studioQueue.push(item); getDB().studioQueue = archive(getDB().studioQueue, 40, "studioQueue");
+    if (topic.key) final.prepare(item);
+    getDB().studioQueue.push(item); getDB().studioQueue = archive(getDB().studioQueue, 80, "studioQueue");
     s.used.push({ key: topic.key, thesis: topic.thesis || "", at: Date.now() }); s.used = s.used.slice(-600);
     return item;
   }
   async function run(st, force){
     if (busy[st]) return; const c = conf(st), s = S()[st], day = kstDay();
     if (!c.on){ s.note = "꺼져 있어요"; return; }
-    if (!force && kstNow().getUTCHours() < 6) return;
+    if (!force && kstNow().getUTCHours() < 5) return;
     if (s.tryDay !== day){ s.tryDay = day; s.fails = 0; s.nextAt = 0; }
     // 열쇠를 처음 넣은 날은 새 조사를 한 편 더 해서 제대로 되는지 바로 보여준다
     const first = st === "dark" && hasAI() && !s.used.some(u => u.thesis) ? 1 : 0;
@@ -221,7 +224,7 @@ export function installStudioDaily(app, x){
     busy[st] = true;
     try { const it = await make(st); s.note = "오늘 것: " + it.key; s.fails = 0; console.log("하루 제작:", NAME[st], it.key); }
     catch (e) { s.note = String(e.message||e); if (!e.wait){ s.fails = (s.fails||0) + 1; s.tries = (s.tries||0) + 1; s.nextAt = Date.now() + 20*60000; console.warn("하루 제작 실패:", NAME[st], s.note); } else s.nextAt = 0; }
-    finally { busy[st] = false; saveDB(); }
+    finally { busy[st] = false; saveDB(); final.kick(); }
   }
   const tick = async () => { try { await run("korean"); await run("dark"); } catch (e) { console.error("하루 제작 예외:", String(e.message||e)); } };
   // 원전 주소가 살아 있는지 목록이 바뀔 때 한 번만 천천히 확인한다. 두 곳 이상 못 읽은 이야기는 고르지 않는다
@@ -234,7 +237,7 @@ export function installStudioDaily(app, x){
   }
   setTimeout(() => checkSources().catch(e => console.warn("원전 확인 예외:", String(e.message||e))), (+x.bootMs || 45000) * 2);
   setTimeout(tick, +x.bootMs || 45000); setInterval(tick, 5*60000);
-  const view = st => ({ ok: true, studio: st, queue: open(st).slice(-OPEN_MAX), note: S()[st].note, on: conf(st).on, busy: !!busy[st] });
+  const view = st => ({ ok: true, studio: st, queue: open(st).slice(-OPEN_MAX).map(final.slim), note: S()[st].note, on: conf(st).on, busy: !!busy[st] });
   const pick = b => b && b.studio === "dark" ? "dark" : "korean";
   app.post("/api/studio/run", (req, res) => { const st = pick(req.body); S(); res.json(view(st)); });
   app.post("/api/studio/claim", (req, res) => {      // 영상은 기기 한 대만 만든다(음성 한도를 두 번 쓰지 않게)
@@ -248,6 +251,6 @@ export function installStudioDaily(app, x){
     (getDB().studioQueue||[]).forEach(q => { if (q.studio === st && b.id && q.id === b.id && q.status !== "completed"){ q.status = b.dup ? "duplicate" : "completed"; q.completedAt = Date.now(); n++; } });
     if (n) saveDB(); res.json(Object.assign(view(st), { completed: n })); setTimeout(tick, 500);
   });
-  app.get("/api/studio/queue", (req, res) => { S(); res.json((getDB().studioQueue||[]).filter(q => q.status !== "completed" && q.status !== "duplicate").slice(-OPEN_MAX * 2)); });
+  app.get("/api/studio/queue", (req, res) => { S(); res.json((getDB().studioQueue||[]).filter(q => q.status !== "completed" && q.status !== "duplicate").slice(-OPEN_MAX * 2).map(final.slim)); });
   return { tick, run };
 }

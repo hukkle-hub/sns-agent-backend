@@ -4458,6 +4458,8 @@ function saveDB(){
   }
 }
 let DB = emptyDB();
+// v341: 서버가 새 판으로 바뀔 때(Render가 SIGTERM을 보냄) 아직 저장 안 한 것을 먼저 저장하고 끈다
+process.on("SIGTERM", ()=>{ try { if (_saveTimer){ clearTimeout(_saveTimer); flushSave(); console.log("끄기 전에 저장했어요"); } } catch(e){} setTimeout(()=>process.exit(0), 8000); });
 
 // ===== 부서 정의 =====
 const AGENTS = {
@@ -9283,14 +9285,14 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v340";
+const SERVER_VERSION = "v341";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
 function capsNow(){
   const has = (...k)=> k.every(x=>!!String(process.env[x]||"").trim());
   return { ai: has("ANTHROPIC_API_KEY")||has("GEMINI_API_KEY")||has("GOOGLE_API_KEY"), claude: has("ANTHROPIC_API_KEY"),
-    gemini: has("GEMINI_API_KEY")||has("GOOGLE_API_KEY"), auto: AUTO_WORK,
+    gemini: has("GEMINI_API_KEY")||has("GOOGLE_API_KEY"), auto: AUTO_WORK, video: true,
     pub:{ "유튜브": has("YT_ACCESS_TOKEN")||has("YT_REFRESH_TOKEN","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET"), "인스타그램": has("IG_ACCESS_TOKEN","IG_USER_ID"),
       "페이스북": has("FB_PAGE_TOKEN","FB_PAGE_ID"), "블로그": has("WP_BASE","WP_USER","WP_APP_PASSWORD"), "홈페이지": has("SITE_WEBHOOK_URL") } };
 }
@@ -15361,8 +15363,27 @@ async function aiSelfCheck(){
 }
 setTimeout(()=> aiSelfCheck().catch(e=>console.warn("AI 점검 예외:", String(e.message||e))), 15000);
 
+// 완성본 파일은 Supabase 저장소의 잠긴 칸(studio)에 잠깐 둔다. 주소는 6시간짜리만 내준다
+async function studioOld(q){
+  if (!useSupabase) return [];
+  const r = await fetch(SUPA_URL+"/rest/v1/archive?select=payload&kind=eq.studioQueue"+q, { headers:{ apikey:SUPA_KEY, ...SUPA_AUTH } });
+  if (!r.ok) throw new Error("옛 완성본을 불러오지 못했어요"); return (await r.json()).map(x=>x.payload);
+}
+const studioStore = (() => {
+  const B = "studio", H = () => ({ apikey: SUPA_KEY, ...SUPA_AUTH }), U = () => String(process.env.SUPABASE_URL||"").replace(/\/+$/,"") + "/storage/v1"; let ready = null;
+  const bucket = () => ready || (ready = (async () => { const r = await fetch(U()+"/bucket/"+B, { headers: H() }); if (r.ok) return; const c = await fetch(U()+"/bucket", { method:"POST", headers:{ ...H(), "Content-Type":"application/json" }, body: JSON.stringify({ id:B, name:B, public:false, file_size_limit: 30*1024*1024 }) }); if (!c.ok && !/exist/i.test(await c.clone().text())) throw new Error("저장칸을 만들지 못했어요: " + (await c.text()).slice(0,160)); })().catch(e => { ready = null; throw e; }));
+  return {
+    async put(p, buf, type){ await bucket(); const r = await fetch(U()+"/object/"+B+"/"+p, { method:"POST", headers:{ ...H(), "Content-Type":type, "x-upsert":"true" }, body: buf }); if (!r.ok) throw new Error("저장 실패: " + (await r.text()).slice(0,160)); },
+    async get(p){ const r = await fetch(U()+"/object/"+B+"/"+p, { headers: H() }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; },
+    async sign(p, sec){ const r = await fetch(U()+"/object/sign/"+B+"/"+p, { method:"POST", headers:{ ...H(), "Content-Type":"application/json" }, body: JSON.stringify({ expiresIn: sec }) }); const j = await r.json().catch(()=>({})); if (!r.ok || !(j.signedURL||j.signedUrl)) throw new Error("파일 주소를 만들지 못했어요"); return U() + (j.signedURL||j.signedUrl); },
+    async has(p){ const r = await fetch(U()+"/object/"+B+"/"+p, { method:"HEAD", headers: H() }); return r.ok; },
+    async signMany(ps, sec){ const r = await fetch(U()+"/object/sign/"+B, { method:"POST", headers:{ ...H(), "Content-Type":"application/json" }, body: JSON.stringify({ expiresIn: sec, paths: ps }) }); if (!r.ok) return {}; const m = {}; for (const x of await r.json()) if (x.signedURL||x.signedUrl) m[x.path] = U() + (x.signedURL||x.signedUrl); return m; },
+    async signPut(p){ const r = await fetch(U()+"/object/upload/sign/"+B+"/"+p, { method:"POST", headers:{ ...H(), "x-upsert":"true" } }); const j = await r.json().catch(()=>({})); if (!r.ok || !j.url) throw new Error("올릴 주소를 만들지 못했어요"); return U() + j.url; },
+    async del(ps){ const r = await fetch(U()+"/object/"+B, { method:"DELETE", headers:{ ...H(), "Content-Type":"application/json" }, body: JSON.stringify({ prefixes: ps }) }); if (!r.ok) throw new Error("정리 실패"); }
+  };
+})();
 installStudioDaily(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
-  ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
+  ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
 
 installVNextRoutes({
   app,
