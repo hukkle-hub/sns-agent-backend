@@ -4511,17 +4511,17 @@ async function anthropic(system, user, maxTokens = 1500, images){
     return await anthropicRaw(system, user, maxTokens, images);
   }catch(e){
     const st = DB.state || {};
-    if (st.claudeFallbackGemini === false) throw e;
+    if (API_KEY && st.claudeFallbackGemini === false) throw e;   // Claude 열쇠가 아예 없으면 Gemini 가 본래 일꾼이다(v338)
     if (images && images.length) throw e;
     try{ if (!geminiKey()) throw e; }catch(_){ throw e; }
     const why = String(e && e.message || e).slice(0,140);
-    console.warn("Claude 실패 → Gemini 로 이어감:", why);
+    if (API_KEY) console.warn("Claude 실패 → Gemini 로 이어감:", why);
     try{
       const out = await geminiText(String(system||"") + "\n\n" + String(user||""), maxTokens);
       if (out && String(out).trim()){
         DB.fallbackCount = (DB.fallbackCount||0) + 1;
         DB.lastFallbackAt = Date.now();
-        if (DB.fallbackCount === 1 || DB.fallbackCount % 10 === 0){
+        if (API_KEY && (DB.fallbackCount === 1 || DB.fallbackCount % 10 === 0)){
           kakaoNotify("⚠️ Claude 가 응답하지 않아 Gemini 로 이어서 처리했어요 ("
             + DB.fallbackCount + "회째)\n사유: " + why + "\n결과 품질이 평소와 다를 수 있습니다.").catch(()=>{});
         }
@@ -4542,6 +4542,7 @@ function cacheableSystem(system){
   return [{ type:"text", text:t, cache_control:{ type:"ephemeral" } }];
 }
 async function anthropicRaw(system, user, maxTokens = 1500, images){
+  if (!API_KEY) throw new Error("AI 열쇠가 아직 없어서 일을 못 해요. Render 설정에 GEMINI_API_KEY(무료) 또는 ANTHROPIC_API_KEY를 넣어 주세요");
   await _rateGate(_estTokens(system, user)); // 분당 토큰 예산 안에서만 호출 admit
   let content;
   if (images && images.length){
@@ -6234,7 +6235,7 @@ app.get("/api/learn/status", (req,res)=>{
 async function probeGeminiSearch(){
   const key = geminiKey();
   if(!key) return { ok:false, reason:"GEMINI_API_KEY(또는 GOOGLE_API_KEY) 미설정 — Render 환경변수 확인" };
-  const models = ["gemini-3.5-flash","gemini-2.5-flash"];
+  const models = GEM_MODELS;
   const tried = [];
   for(const mdl of models){
     try{
@@ -6256,7 +6257,7 @@ async function probeYouTube(u){
   const key = geminiKey(); if(!key) return { ok:false, reason:"키 없음" };
   if(!/youtube\.com\/watch\?v=|youtu\.be\//.test(String(u||""))) return { ok:false, reason:"유효한 유튜브 URL 아님" };
   try{
-    const url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    const url="https://generativelanguage.googleapis.com/v1beta/models/"+GEM_MODELS[0]+":generateContent";
     const body={ contents:[{ parts:[ {fileData:{fileUri:u}}, {text:"이 영상의 주제를 한 문장으로 요약해."} ] }], generationConfig:{maxOutputTokens:150} };
     const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body)});
     const raw=await r.text(); let dj={}; try{dj=JSON.parse(raw);}catch(_){}
@@ -7715,7 +7716,8 @@ async function generateVideoReplicate(prompt, token){
 // ===== Gemini TTS (진짜 성우 음성) =====
 const TTS_MODELS = [
   process.env.GEMINI_TTS_MODEL,                 // 사용자가 지정하면 1순위
-  "gemini-3.1-flash-tts-preview",               // 2026 현행 문서 기준
+  "gemini-3.8-flash-lite-tts",                  // 2026-12 현행 문서 기준
+  "gemini-3.1-flash-tts-preview",
   "gemini-2.5-flash-preview-tts",               // 구 명칭(호환)
   "gemini-2.5-flash-tts"
 ].filter(Boolean);
@@ -7753,6 +7755,9 @@ function geminiRateInfo(){ const now=Date.now(); return { cooling: now < geminiC
 function isRateErr(msg, code){ return code===429 || /quota|exhaust|RESOURCE_EXHAUSTED|rate limit|too many request|429/i.test(String(msg||"")); }
 // ===== Gemini API 사용량·비용·월예산(₩) 추적 (24시간 운용을 예산 안에서) =====
 // 무료↔유료 키 전환: 평소 무료(0원), 필요할 때만 유료 키로 (앱 토글 paidGeminiOn)
+/* v338: 새로 만든 열쇠는 2.5 계열을 못 쓴다(구글 안내, 2026-12). 앞에서부터 차례로 시도하고, 예전 열쇠를 위해 2.5도 뒤에 남긴다.
+   모델이 바뀌면 여기만 고치거나 Render에 GEMINI_MODELS(쉼표로 구분)를 넣는다. */
+const GEM_MODELS = (process.env.GEMINI_MODELS || "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-2.5-flash").split(",").map(x=>x.trim()).filter(Boolean);
 function geminiKey(){
   const st = DB.state || {};
   const free = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
@@ -7867,7 +7872,7 @@ async function geminiSearch(prompt, maxTok){
   if (!key) throw new Error("GEMINI_API_KEY 미설정");
   await waitGeminiCooldown();
   if (!searchAllowedNow()) throw new Error("오늘 웹검색 한도("+searchDailyCap()+"회) 도달 — 내일 재개하거나 SEARCH_DAILY_CAP를 올리세요");
-  const models = ["gemini-2.5-flash","gemini-3.5-flash"]; // 무료티어에선 2.5가 응답, 3.5는 429 잦음 → 2.5 우선
+  const models = GEM_MODELS;   // v338
   const want = maxTok || 1400;
   let lastErr=null, rateHits=0;
   for (const mdl of models){
@@ -7940,7 +7945,7 @@ async function analyzeYouTube(url, question, maxTok){
   await waitGeminiCooldown();
   const u = String(url||"").trim();
   if (!/youtube\.com\/watch\?v=|youtu\.be\//.test(u)) throw new Error("유효한 유튜브 URL이 아님");
-  const models = ["gemini-2.5-flash","gemini-3.5-flash"];   // v246: 모델 목록은 건드리지 않는다(멀티모달 영상 분석 지원 모델만 써야 함)
+  const models = GEM_MODELS;   // v338
   const want = maxTok || 1500;
   const q = question || "이 영상을 화면·구성·편집·자막까지 분석해, 무엇이 이 영상을 잘 만들어진(또는 인기 있는) 콘텐츠로 만드는지 구체적으로 정리하라. 도입 후킹, 장면 전환, 자막·카피, 길이·리듬, 썸네일급 첫 장면을 짚어라.";
   let lastErr=null, rateHits=0;
@@ -7998,8 +8003,8 @@ async function geminiText(prompt, maxTok){
   if (!key) throw new Error("GEMINI_API_KEY 미설정");
   // 무료 한도 쿨다운: 작업 중이면 기다렸다 진행(끊지 않음), 평소엔 즉시 스킵(하머링 방지)
   await waitGeminiCooldown();
-  // 살아있는 모델만 (gemini-2.0/1.5는 2026년 종료=404). 1순위 3.5 Flash → 2.5 Flash → 2.5 Flash-Lite
-  const models = ["gemini-3.5-flash","gemini-2.5-flash","gemini-2.5-flash-lite"];
+  // 모델 목록은 GEM_MODELS 한 곳에서만 바꾼다(v338)
+  const models = GEM_MODELS;
   const want = maxTok || 1200;
   let lastErr=null, rateHits=0, modelsTried=0;
   for (const mdl of models){
@@ -9277,10 +9282,200 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v337";
+const SERVER_VERSION = "v338";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
-app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
+// v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
+function capsNow(){
+  const has = (...k)=> k.every(x=>!!String(process.env[x]||"").trim());
+  return { ai: has("ANTHROPIC_API_KEY")||has("GEMINI_API_KEY")||has("GOOGLE_API_KEY"), claude: has("ANTHROPIC_API_KEY"),
+    gemini: has("GEMINI_API_KEY")||has("GOOGLE_API_KEY"), auto: AUTO_WORK,
+    pub:{ "유튜브": has("YT_ACCESS_TOKEN")||has("YT_REFRESH_TOKEN","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET"), "인스타그램": has("IG_ACCESS_TOKEN","IG_USER_ID"),
+      "페이스북": has("FB_PAGE_TOKEN","FB_PAGE_ID"), "블로그": has("WP_BASE","WP_USER","WP_APP_PASSWORD"), "홈페이지": has("SITE_WEBHOOK_URL") } };
+}
+app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000), caps: capsNow() }));
+// ===== v338: 8월 9일에 서버가 덮이며 빠졌던 기능 되살림 (말맞춤·동심파괴 하루 제작안, 유튜브 댓글 읽기) =====
+async function youtubeApi(resource, params={}, options={}){
+  const token = await getGoogleToken();
+  const qs = new URLSearchParams(params);
+  const url = "https://www.googleapis.com/youtube/v3/"+resource+(qs.toString()?"?"+qs.toString():"");
+  const r = await fetch(url, {
+    method: options.method || "GET",
+    headers: Object.assign({ "Authorization":"Bearer "+token }, options.body ? {"Content-Type":"application/json"} : {}),
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const text = await r.text();
+  let data={}; try{ data=text?JSON.parse(text):{}; }catch(_){ data={error:{message:text.slice(0,200)}}; }
+  if(!r.ok){
+    const msg=data?.error?.message || ("YouTube API HTTP "+r.status);
+    const err=new Error(msg); err.status=r.status; err.youtube=data; throw err;
+  }
+  return data;
+}
+async function youtubeChannel(){
+  const d=await youtubeApi("channels",{part:"snippet,contentDetails,statistics",mine:"true"});
+  const c=d.items&&d.items[0];
+  if(!c) throw new Error("연결된 YouTube 채널을 찾지 못했습니다");
+  return c;
+}
+async function youtubeRecentComments(limit=50, videoId="", pageToken=""){
+  const channel=await youtubeChannel();
+  const params={part:"snippet,replies",maxResults:String(Math.max(1,Math.min(100,+limit||50))),order:"time",textFormat:"plainText"};
+  if(videoId) params.videoId=String(videoId); else params.allThreadsRelatedToChannelId=channel.id;
+  if(pageToken) params.pageToken=String(pageToken);
+  const d=await youtubeApi("commentThreads",params);
+  const comments=(d.items||[]).map(t=>{
+    const top=t.snippet?.topLevelComment||{}, s=top.snippet||{};
+    return {
+      threadId:t.id,id:top.id,videoId:s.videoId||t.snippet?.videoId||"",text:s.textDisplay||s.textOriginal||"",
+      author:s.authorDisplayName||"",authorImage:s.authorProfileImageUrl||"",publishedAt:s.publishedAt||"",updatedAt:s.updatedAt||"",
+      likes:+(s.likeCount||0),moderationStatus:s.moderationStatus||"published",canReply:t.snippet?.canReply!==false,
+      totalReplyCount:+(t.snippet?.totalReplyCount||0),
+      replies:(t.replies?.comments||[]).map(r=>({id:r.id,text:r.snippet?.textDisplay||"",author:r.snippet?.authorDisplayName||"",publishedAt:r.snippet?.publishedAt||""}))
+    };
+  });
+  return {channel:{id:channel.id,title:channel.snippet?.title||""},comments,nextPageToken:d.nextPageToken||""};
+}
+function cleanCommentText(v){return String(v||"").replace(/\s+/g," ").trim();}
+function commentRuleAnalysis(comment){
+  const text=cleanCommentText(comment&&comment.text), lower=text.toLowerCase();
+  let type="의견", accuracy="확인 필요", risk="낮음", reason="일반 의견이라 자동 규칙만으로 사실 여부를 단정하지 않았어요.";
+  let draft="댓글 남겨주셔서 고맙습니다! 말씀해 주신 내용도 함께 살펴볼게요 😊";
+  if(/https?:\/\/|www\.|무료.?홍보|구독.?교환|수익.?보장|텔레그램|카톡.?문의/i.test(text)){
+    type="스팸 의심"; accuracy="판단 제외"; risk="높음"; reason="외부 링크·홍보성 표현이 감지됐어요."; draft="";
+  }else if(/웬지/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간";
+    reason="‘웬’은 ‘웬일·웬 사람’처럼 명사를 꾸밀 때 쓰며 ‘웬지’는 쓰지 않아요.";
+    draft="맞아요, ‘왜인지’가 되면 ‘왠지’예요! 다만 ‘웬’은 ‘웬일·웬 사람’처럼 뒤의 명사를 꾸밀 때 쓰고, ‘웬지’는 쓰지 않는다고 기억하면 더 정확해요 😊";
+  }else if(/왜인지/.test(text)&&/왠지|줄임말|준말|줄여/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="‘왠지’가 ‘왜인지’의 준말이라는 핵심 근거와 일치해요.";
+    draft="정확해요! ‘왜인지 → 왠지’로 줄어든 말이라고 기억하면 절대 헷갈리지 않아요 😊";
+  }else if(/\b뵈요\b/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간"; reason="‘뵈어요’의 준말은 ‘봬요’이고 ‘뵈요’는 잘못된 표기예요.";
+    draft="좋은 참여예요! 다만 ‘뵈어요’가 줄면 ‘봬요’가 되므로 ‘봬요’라고 쓰는 것이 맞아요 😊";
+  }else if(/봬요/.test(text)&&/뵈어요|준말|줄여|되어요|돼요/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="‘뵈어요 → 봬요’ 판별 근거와 일치해요.";
+    draft="정확해요! ‘뵈어요’로 풀어 보면 ‘봬요’라는 걸 바로 확인할 수 있어요 😊";
+  }else if(/설레임/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간"; reason="기본형은 ‘설레다’이며 명사형은 ‘설렘’이에요.";
+    draft="많이 헷갈리는 표현이에요! 기본형이 ‘설레다’라서 명사형은 ‘설렘’이라고 써요 😊";
+  }else if(/설렘/.test(text)&&/설레다|명사|맞/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="‘설레다’의 명사형이 ‘설렘’이라는 기준과 일치해요.";
+    draft="정확해요! ‘설레다’에 명사형 ‘-ㅁ’이 붙어 ‘설렘’이 됩니다 😊";
+  }else if(/몇일/.test(text)){
+    type="학습 설명"; accuracy="교정 필요"; risk="중간"; reason="날짜와 기간은 모두 ‘며칠’로 적어요.";
+    draft="헷갈리기 쉬워요! 날짜를 물을 때도 기간을 말할 때도 ‘며칠’이라고 씁니다 😊";
+  }else if(/며칠/.test(text)&&/날짜|기간|맞|발음/.test(text)){
+    type="학습 설명"; accuracy="정확"; reason="날짜와 기간 모두 ‘며칠’로 쓰는 기준과 일치해요.";
+    draft="정확해요! 날짜를 물어도 기간을 말해도 모두 ‘며칠’이라고 씁니다 😊";
+  }else if(/[?？]|어떻게|왜 |뭐예요|맞나요|인가요/.test(text)){
+    type="질문"; draft="좋은 질문이에요! 정확한 근거를 확인해서 다음 설명에 함께 반영할게요 😊";
+  }else if(/틀렸|아닌데|오타|잘못|이상/.test(text)){
+    type="지적·정정"; risk="중간"; draft="짚어주셔서 고맙습니다. 말씀하신 부분은 근거를 다시 확인해 정확하게 반영할게요.";
+  }else if(/좋아요|유익|감사|재밌|도움|알았|배웠/.test(lower)){
+    type="긍정 반응"; accuracy="판단 제외"; reason="콘텐츠에 대한 긍정 반응이에요."; draft="봐주시고 댓글까지 남겨주셔서 고맙습니다! 다음에도 헷갈리는 표현을 쉽게 풀어볼게요 😊";
+  }
+  return {commentId:comment.id,videoId:comment.videoId,author:comment.author,text,type,accuracy,risk,reason,draft,analyzedAt:Date.now(),engine:"free-rule-v382"};
+}
+function commentKakaoText(items){
+  const lines=items.slice(0,4).map((a,i)=>(i+1)+". "+(a.author||"시청자")+" · "+a.type+" · "+a.accuracy+"\n“"+a.text.slice(0,90)+"”\n판단: "+a.reason.slice(0,105)+(a.draft?"\n초안: "+a.draft.slice(0,130):"\n대응: 답글 없이 직접 확인 권장")).join("\n\n");
+  return "💬 정유진의 새 댓글 자동 보고\n새 댓글 "+items.length+"개를 읽고 정확성·반응을 판단했습니다.\n\n"+lines+(items.length>4?"\n\n외 "+(items.length-4)+"개는 에이전트 댓글 화면에 정리했어요.":"")+"\n\n※ 답글은 초안만 준비했으며 자동 게시하지 않았습니다.";
+}
+function commentMonitorEnabled(){return String(process.env.YT_COMMENT_MONITOR_ENABLED||"true").toLowerCase()!=="false";}
+function commentMonitorMinutes(){const n=+process.env.YT_COMMENT_MONITOR_MINUTES||10;return Math.max(5,Math.min(60,Math.round(n)));}
+async function runYoutubeCommentMonitor(force=false,notify=true){
+  DB.ytComments=Object.assign({seen:{},analyses:[],lastAttemptAt:0,lastCollectedAt:0,lastNewAt:0,lastSentAt:0,lastOk:null,lastNote:""},DB.ytComments||{});
+  const now=Date.now(), wait=commentMonitorMinutes()*60*1000;
+  if(!force&&(!commentMonitorEnabled()||now-(DB.ytComments.lastAttemptAt||0)<wait)) return {ok:false,skipped:true,newItems:[]};
+  DB.ytComments.lastAttemptAt=now; saveDB();
+  try{
+    const data=await youtubeRecentComments(50), fresh=data.comments.filter(c=>c.id&&!DB.ytComments.seen[c.id]);
+    fresh.forEach(c=>{DB.ytComments.seen[c.id]=now;});
+    const analyses=fresh.map(commentRuleAnalysis);
+    if(analyses.length){
+      DB.ytComments.analyses=(analyses.concat(DB.ytComments.analyses||[])).slice(0,300);
+      DB.ytComments.lastNewAt=now;
+    }
+    const seenEntries=Object.entries(DB.ytComments.seen).sort((a,b)=>b[1]-a[1]).slice(0,1000);
+    DB.ytComments.seen=Object.fromEntries(seenEntries);
+    DB.ytComments.lastCollectedAt=now;DB.ytComments.lastOk=true;DB.ytComments.lastNote=analyses.length?("새 댓글 "+analyses.length+"개 분석") : "새 댓글 없음";saveDB();
+    let sent={ok:false,note:"새 댓글 없음"}, text="";
+    if(notify&&analyses.length){
+      text=commentKakaoText(analyses);sent=await kakaoNotify(text);
+      DB.ytComments.lastSentAt=sent.ok?Date.now():(DB.ytComments.lastSentAt||0);DB.ytComments.lastOk=!!sent.ok;DB.ytComments.lastNote=sent.note||DB.ytComments.lastNote;saveDB();
+    }
+    return {ok:true,newItems:analyses,comments:data.comments,sent,text};
+  }catch(e){DB.ytComments.lastOk=false;DB.ytComments.lastNote=String(e.message||e);saveDB();throw e;}
+}
+
+app.get("/api/youtube/comments", async (req,res)=>{
+  try{
+    const data=await youtubeRecentComments(req.query.limit||50,req.query.videoId||"",req.query.pageToken||"");
+    const byId=Object.fromEntries(((DB.ytComments&&DB.ytComments.analyses)||[]).map(a=>[a.commentId,a]));
+    const comments=data.comments.map(c=>Object.assign({},c,{analysis:byId[c.id]||null}));
+    res.json({ok:true,channel:data.channel,comments,nextPageToken:data.nextPageToken,autoMonitor:{enabled:commentMonitorEnabled(),intervalMinutes:commentMonitorMinutes(),lastCollectedAt:DB.ytComments?.lastCollectedAt||0,lastNewAt:DB.ytComments?.lastNewAt||0}});
+  }catch(e){ res.status(500).json({error:String(e.message||e),connectUrl:"/api/connect/youtube"}); }
+});
+
+app.get("/api/youtube/comment-monitor",(req,res)=>{
+  const c=DB.ytComments||{};
+  res.json({enabled:commentMonitorEnabled(),intervalMinutes:commentMonitorMinutes(),paidAiCalls:0,lastAttemptAt:c.lastAttemptAt||0,lastCollectedAt:c.lastCollectedAt||0,lastNewAt:c.lastNewAt||0,lastSentAt:c.lastSentAt||0,lastOk:c.lastOk===true,lastNote:c.lastNote||"",recentAnalyses:(c.analyses||[]).slice(0,20),roles:{analysis:"정유진",delivery:"오세라"},posting:"disabled"});
+});
+app.post("/api/youtube/comment-monitor/run",async(req,res)=>{
+  try{const out=await runYoutubeCommentMonitor(true,true);res.json({ok:out.ok,newCount:(out.newItems||[]).length,analyses:out.newItems||[],sent:out.sent||null,text:out.text||""});}
+  catch(e){res.status(500).json({error:String(e.message||e)});}
+});
+
+// 안전 정책: 이 에이전트는 댓글을 읽고 답글 초안만 만든다.
+// 실제 게시·삭제·숨김·차단·검토상태 변경은 YouTube Studio에서 사용자가 직접 수행한다.
+app.post("/api/youtube/comments/reply", async (req,res)=>{
+  res.status(403).json({error:"안전 정책상 실제 댓글 게시 기능은 비활성화되어 있습니다. 답글 초안만 복사해 YouTube Studio에서 확인 후 게시하세요."});
+});
+
+// 안전 정책: 댓글 상태 변경도 항상 거부한다.
+app.post("/api/youtube/comments/moderate", async (req,res)=>{
+  res.status(403).json({error:"안전 정책상 댓글 삭제·숨김·차단·검토상태 변경 기능은 비활성화되어 있습니다."});
+});
+
+const STUDIO_KEYS={
+  korean:["웬일/왠일","왠지/웬지","돼/되","안/않","낫다/낳다","며칠/몇일","금세/금새","어떻게/어떡해"],
+  dark:["빨간 모자","신데렐라","백설공주","헨젤과 그레텔","잠자는 숲속의 공주","피노키오"]
+};
+function ensureStudioDaily(studio,target){
+  if(!STUDIO_KEYS[studio]) return [];
+  DB.studioQueue=DB.studioQueue||[];const day=kstDay(),want=Math.max(1,Math.min(3,+target||1));
+  const history=DB.studioQueue.filter(x=>x.studio===studio),unique=new Set();let changed=false;history.forEach(x=>{const k=String(x.key||"").trim().toLowerCase();if(unique.has(k)&&x.status!=="completed"&&x.status!=="duplicate"){x.status="duplicate";changed=true;}else unique.add(k);});
+  const open=history.filter(x=>x.status!=="completed"&&x.status!=="duplicate");if(open.length){if(changed)saveDB();return open.slice(0,1);}
+  const rawToday=history.filter(x=>x.day===day&&x.status!=="duplicate"),today=rawToday;if(today.length>=want){if(changed)saveDB();return [];}
+  const keys=STUDIO_KEYS[studio],lastUsed={};
+  history.forEach((x,i)=>{if(keys.includes(x.key))lastUsed[x.key]=i;});
+  // 두 스튜디오 모두 완료·대기 이력이 있는 소재는 다시 큐에 넣지 않는다.
+  const chosen=new Set(history.map(x=>x.key));
+  for(let i=today.length;i<Math.min(want,today.length+1);i++){
+    const key=keys.filter(x=>!chosen.has(x)).sort((a,b)=>(lastUsed[a]??-1)-(lastUsed[b]??-1))[0];
+    if(!key)break;
+    const slot=rawToday.length+(i-today.length);
+    DB.studioQueue.push({id:studio+"_"+day.replace(/-/g,"")+"_"+slot,studio,key,day,at:Date.now(),status:"draft-ready",automatic:true});
+    chosen.add(key);lastUsed[key]=history.length+i;
+  }
+  DB.studioQueue=trimArchive(DB.studioQueue,120,"studioQueue",null);saveDB();const out=[],seen=new Set();DB.studioQueue.filter(x=>x.studio===studio&&x.status!=="completed"&&x.status!=="duplicate").forEach(x=>{if(!seen.has(x.key)){out.push(x);seen.add(x.key);}});return out.slice(0,1);
+}
+app.post("/api/studio/run", (req,res)=>{
+  DB.studioQueue=DB.studioQueue||[];
+  const b=req.body||{},studio=b.studio==="dark"?"dark":"korean";
+  const completed=new Set((Array.isArray(b.completedKeys)?b.completedKeys:[]).map(x=>String(x||"").trim().toLowerCase()));
+  let changed=false;(DB.studioQueue||[]).forEach(x=>{if(x.studio===studio&&completed.has(String(x.key||"").trim().toLowerCase())&&x.status!=="completed"){x.status="completed";x.completedAt=Date.now();changed=true;}});
+  completed.forEach(key=>{const official=STUDIO_KEYS[studio].find(x=>String(x).trim().toLowerCase()===key);if(official&&!(DB.studioQueue||[]).some(x=>x.studio===studio&&String(x.key||"").trim().toLowerCase()===key)){DB.studioQueue.push({id:studio+"_completed_"+Date.now()+"_"+DB.studioQueue.length,studio,key:official,day:kstDay(),at:Date.now(),status:"completed",completedAt:Date.now(),automatic:false});changed=true;}});
+  if(changed)saveDB();
+  res.json({ok:true,studio,queue:ensureStudioDaily(studio,b.dailyTarget)});
+});
+app.post("/api/studio/complete",(req,res)=>{
+  const b=req.body||{},studio=b.studio==="dark"?"dark":"korean",key=String(b.key||"").trim().toLowerCase();let changed=0;
+  (DB.studioQueue||[]).forEach(x=>{if(x.studio===studio&&((b.id&&x.id===b.id)||(key&&String(x.key||"").trim().toLowerCase()===key))){x.status="completed";x.completedAt=Date.now();changed++;}});
+  if(changed)saveDB();res.json({ok:true,completed:changed,queue:ensureStudioDaily(studio,b.dailyTarget)});
+});
+app.get("/api/studio/queue", (req,res)=>res.json((DB.studioQueue||[]).slice(-120)));
+
 let KEEPALIVE_ON=false; // 자기-핑 활성 여부(서버 자동 깨우기)
 // 외부 핑(Keep-alive): 서버를 깨우고, 근무 중이고 자율수행이 밀렸으면 그 자리에서 한 사이클 실행 + 상태 보고
 let _lastPingAt = 0, _lastPingSavedAt = 0;
@@ -12306,7 +12501,7 @@ app.get("/api/fxrate", async (req,res)=>{
 app.get("/api/selfcheck", async (req,res)=>{
   const checks = [];
   const add = (name, ok, note)=> checks.push({ name, ok:!!ok, note:note||"" });
-  add("AI 엔진 키", !!API_KEY, API_KEY?("모델: "+MODEL):"ANTHROPIC_API_KEY 미설정 — 부서 응답 불가");
+  add("AI 엔진 키", capsNow().ai, API_KEY?("모델: "+MODEL):(geminiKey()?("모델: "+GEM_MODELS[0]+" (Gemini)"):"AI 열쇠 없음 — 부서 응답 불가"));
   let repaired = 0;
   const tmpl = emptyDB();
   for (const k of Object.keys(tmpl)){ if (DB[k] === undefined){ DB[k] = tmpl[k]; repaired++; } }
@@ -12853,7 +13048,7 @@ function flowScan(force){
 }
 app.get("/api/flow/list", async (req,res)=>{
   const s = await flowScan(req.query.scan==="1").catch(e=>({ note:String(e.message||e) }));
-  res.json({ ok:true, blog:flowBlogHost(), scanAt:DB.flowScanAt||0, added:s.added||0, note:s.note||"", ai:!!process.env.ANTHROPIC_API_KEY, store:useSupabase, version:SERVER_VERSION, kinds:FLOW_KINDS, channels:FLOW_CH, flows:(DB.flows||[]).slice().sort((a,b)=>b.postedAt-a.postedAt).slice(0,40).map(flowOut) });
+  res.json({ ok:true, blog:flowBlogHost(), scanAt:DB.flowScanAt||0, added:s.added||0, note:s.note||"", ai:capsNow().ai, store:useSupabase, version:SERVER_VERSION, kinds:FLOW_KINDS, channels:FLOW_CH, flows:(DB.flows||[]).slice().sort((a,b)=>b.postedAt-a.postedAt).slice(0,40).map(flowOut) });
 });
 app.get("/api/flow/log", (req,res)=> res.json({ ok:true, log:(DB.flowLog||[]).slice(-300).reverse() }));
 function flowMark(f, ch, key, on){ // done(올렸음) / skip(안 올림) 표시와 기록을 함께 남긴다
