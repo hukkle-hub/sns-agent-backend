@@ -801,6 +801,7 @@ function tokenFromReq(req){
 // 인증 없이도 열려 있어야 하는 경로
 const AUTH_FREE = new Set(["/api/ping", "/api/login", "/api/auth-check", "/api/health", "/api/vnext/health"]);
 
+app.use((req, res, next)=>{ if (req.method !== "GET" && req.method !== "OPTIONS" && !/^\/api\/(pc\/|ping|login|auth-check|health)/.test(req.path)) _userAt = Date.now(); next(); });   // v346: 사람이 누른 요청만 '빨리 저장'으로 친다
 app.use((req, res, next)=>{
   if (!REQUIRE_AUTH) return next();
   if (!req.path.startsWith("/api/")) return next();
@@ -4396,7 +4397,14 @@ function shrinkPayload(payload, size){
   return cut;
 }
 
-function flushSave(){
+/* v346: 바뀐 게 없는데도 5분마다 2MB를 통째로 올리고 있었다(하루 500MB 남짓 → 무료 한도 월 5GB의 세 배).
+   까닭: 저장할 때마다 updatedAt 이 새로 찍혀 '내용이 같으면 생략'이 한 번도 걸리지 않았다.
+   이제 시각만 바뀐 것은 바뀐 것으로 치지 않는다(3시간에 한 번만 올림). 사람이 누른 것은 20초, 서버가 혼자 하는 일은 10분에 모아 올린다. */
+const SAVE_IDLE_MS = +process.env.SAVE_IDLE_MS || 3 * 3600000, SAVE_AUTO_MS = +process.env.SAVE_AUTO_MS || 10 * 60000;
+let _lastUploadAt = 0, _userAt = 0, _keyHash = {}, _upDay = "", _upN = 0, _upBytes = 0;
+const maskTime = (k, v) => (k === "updatedAt" ? undefined : typeof v === "number" && v > 1.6e12 && v < 2.2e12 ? "T" : v);
+function changedKeys(payload){ const out = [], next = {}; for (const k in payload){ if (k === "updatedAt") continue; next[k] = crypto.createHash("sha1").update(JSON.stringify(payload[k], maskTime) || "").digest("hex"); if (next[k] !== _keyHash[k]) out.push(k); } for (const k in _keyHash) if (!(k in next)) out.push(k); return { out, next }; }
+function flushSave(force){
   _saveTimer = null; _firstDirtyAt = 0;
   let payload, body;
   try {
@@ -4415,10 +4423,13 @@ function flushSave(){
     }
   } catch(e){ noteSaveFail(e); return; }
   // v251: 내용이 직전 저장과 같으면 올리지 않는다(불필요한 업로드 제거)
-  const h = crypto.createHash("sha1").update(body).digest("hex");
-  if (h === _lastSavedHash){ _lastSaveOkAt = Date.now(); return; }
+  const ck = changedKeys(payload), h = Object.values(ck.next).join("");
+  if (force !== true && !ck.out.length && Date.now() - _lastUploadAt < SAVE_IDLE_MS){ _lastSaveOkAt = Date.now(); return; }
   const kb = Math.round(body.length/1024);
-  supaSave(payload).then(()=>{ _lastSavedHash = h; noteSaveOk(); })
+  supaSave(payload).then(()=>{
+    const day = new Date(Date.now()+9*3600000).toISOString().slice(0,10); if (day !== _upDay){ if (_upDay) console.log("하루 저장량 "+_upDay+": "+_upN+"번 · "+Math.round(_upBytes/1048576)+"MB"); _upDay = day; _upN = 0; _upBytes = 0; }
+    const n = Buffer.byteLength(body); _upN++; _upBytes += n; console.log("저장: "+Math.round(n/1024)+"KB · 바뀐 칸 "+(_lastUploadAt ? (ck.out.slice(0,8).join(", ")||"시각만") : "처음")+" · 오늘 "+_upN+"번 "+Math.round(_upBytes/1048576)+"MB");
+    _lastSavedHash = h; _keyHash = ck.next; _lastUploadAt = Date.now(); noteSaveOk(); })
     .catch(e=>{
       // "실패했어요"만 반복하면 아무도 원인을 못 찾는다. 크기와 가장 큰 칸을 같이 알린다.
       let big = "";
@@ -4452,18 +4463,19 @@ function saveDB(){
     if (dbHasContent(DB)) _lastGoodSavedContent = true;
     // v251: 20초 디바운스 + 최대 2분 강제 저장 + 내용 동일 시 생략
     if (!_firstDirtyAt) _firstDirtyAt = Date.now();
-    if (Date.now() - _firstDirtyAt >= SAVE_MAX_WAIT_MS){
+    const byUser = Date.now() - _userAt < 3 * 60000;   // 방금 사람이 누른 게 있으면 빨리 저장
+    if (Date.now() - _firstDirtyAt >= (byUser ? SAVE_MAX_WAIT_MS : SAVE_AUTO_MS)){
       if (_saveTimer) { clearTimeout(_saveTimer); _saveTimer = null; }
       flushSave();
       return;
     }
     if (_saveTimer) clearTimeout(_saveTimer);
-    _saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+    _saveTimer = setTimeout(flushSave, byUser ? SAVE_DEBOUNCE_MS : Math.max(1000, SAVE_AUTO_MS - (Date.now() - _firstDirtyAt)));
   }
 }
 let DB = emptyDB();
 // v341: 서버가 새 판으로 바뀔 때(Render가 SIGTERM을 보냄) 아직 저장 안 한 것을 먼저 저장하고 끈다
-process.on("SIGTERM", ()=>{ try { if (_saveTimer){ clearTimeout(_saveTimer); flushSave(); console.log("끄기 전에 저장했어요"); } } catch(e){} setTimeout(()=>process.exit(0), 8000); });
+process.on("SIGTERM", ()=>{ try { if (_saveTimer){ clearTimeout(_saveTimer); flushSave(true); console.log("끄기 전에 저장했어요"); } } catch(e){} setTimeout(()=>process.exit(0), 8000); });
 
 // ===== 부서 정의 =====
 const AGENTS = {
@@ -9289,7 +9301,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v345";
+const SERVER_VERSION = "v346";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
