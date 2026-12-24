@@ -762,7 +762,7 @@ setTimeout(()=>{ runRoutines().catch(()=>{}); }, 45000);
 // ─────────────────────────────────────────────────────────────
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const REQUIRE_AUTH   = /^(1|true|yes|on)$/i.test(process.env.REQUIRE_AUTH || "");
-const TOKEN_TTL_MS   = 7 * 24 * 60 * 60 * 1000;   // 7일
+const TOKEN_TTL_MS   = 365 * 24 * 60 * 60 * 1000;   // 1년(v337) — 비밀번호를 바꾸면 모든 기기에서 풀린다
 
 function signToken(expMs){
   const h = crypto.createHmac("sha256", ADMIN_PASSWORD || "no-password")
@@ -9277,7 +9277,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v336";
+const SERVER_VERSION = "v337";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
