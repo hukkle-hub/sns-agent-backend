@@ -29,6 +29,7 @@ import path from "path";
 import { installVNextRoutes } from "./vnext-core.js";
 import { installStudioDaily } from "./studio-daily.js";
 import { installPaper } from "./paper.js";
+import { installGoheung } from "./goheung.js";
 
 // .env 자동 로드 (의존성 없이) — start 스크립트가 만든 .env에서 키를 읽음
 try {
@@ -9286,7 +9287,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v341";
+const SERVER_VERSION = "v343";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -15383,7 +15384,8 @@ const studioStore = (() => {
     async del(ps){ const r = await fetch(U()+"/object/"+B, { method:"DELETE", headers:{ ...H(), "Content-Type":"application/json" }, body: JSON.stringify({ prefixes: ps }) }); if (!r.ok) throw new Error("정리 실패"); }
   };
 })();
-const paper = installPaper(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
+const goheung = installGoheung(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
+const paper = installPaper(app, { local: async h => { await goheung.wait(); return goheung.recent(h); }, getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 installStudioDaily(app, { pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
 
