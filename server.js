@@ -27,6 +27,7 @@ import cors from "cors";
 import fs from "fs";
 import path from "path";
 import { installVNextRoutes } from "./vnext-core.js";
+import { installStudioDaily } from "./studio-daily.js";
 
 // .env 자동 로드 (의존성 없이) — start 스크립트가 만든 .env에서 키를 읽음
 try {
@@ -9282,7 +9283,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v338";
+const SERVER_VERSION = "v339";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -9437,44 +9438,7 @@ app.post("/api/youtube/comments/moderate", async (req,res)=>{
   res.status(403).json({error:"안전 정책상 댓글 삭제·숨김·차단·검토상태 변경 기능은 비활성화되어 있습니다."});
 });
 
-const STUDIO_KEYS={
-  korean:["웬일/왠일","왠지/웬지","돼/되","안/않","낫다/낳다","며칠/몇일","금세/금새","어떻게/어떡해"],
-  dark:["빨간 모자","신데렐라","백설공주","헨젤과 그레텔","잠자는 숲속의 공주","피노키오"]
-};
-function ensureStudioDaily(studio,target){
-  if(!STUDIO_KEYS[studio]) return [];
-  DB.studioQueue=DB.studioQueue||[];const day=kstDay(),want=Math.max(1,Math.min(3,+target||1));
-  const history=DB.studioQueue.filter(x=>x.studio===studio),unique=new Set();let changed=false;history.forEach(x=>{const k=String(x.key||"").trim().toLowerCase();if(unique.has(k)&&x.status!=="completed"&&x.status!=="duplicate"){x.status="duplicate";changed=true;}else unique.add(k);});
-  const open=history.filter(x=>x.status!=="completed"&&x.status!=="duplicate");if(open.length){if(changed)saveDB();return open.slice(0,1);}
-  const rawToday=history.filter(x=>x.day===day&&x.status!=="duplicate"),today=rawToday;if(today.length>=want){if(changed)saveDB();return [];}
-  const keys=STUDIO_KEYS[studio],lastUsed={};
-  history.forEach((x,i)=>{if(keys.includes(x.key))lastUsed[x.key]=i;});
-  // 두 스튜디오 모두 완료·대기 이력이 있는 소재는 다시 큐에 넣지 않는다.
-  const chosen=new Set(history.map(x=>x.key));
-  for(let i=today.length;i<Math.min(want,today.length+1);i++){
-    const key=keys.filter(x=>!chosen.has(x)).sort((a,b)=>(lastUsed[a]??-1)-(lastUsed[b]??-1))[0];
-    if(!key)break;
-    const slot=rawToday.length+(i-today.length);
-    DB.studioQueue.push({id:studio+"_"+day.replace(/-/g,"")+"_"+slot,studio,key,day,at:Date.now(),status:"draft-ready",automatic:true});
-    chosen.add(key);lastUsed[key]=history.length+i;
-  }
-  DB.studioQueue=trimArchive(DB.studioQueue,120,"studioQueue",null);saveDB();const out=[],seen=new Set();DB.studioQueue.filter(x=>x.studio===studio&&x.status!=="completed"&&x.status!=="duplicate").forEach(x=>{if(!seen.has(x.key)){out.push(x);seen.add(x.key);}});return out.slice(0,1);
-}
-app.post("/api/studio/run", (req,res)=>{
-  DB.studioQueue=DB.studioQueue||[];
-  const b=req.body||{},studio=b.studio==="dark"?"dark":"korean";
-  const completed=new Set((Array.isArray(b.completedKeys)?b.completedKeys:[]).map(x=>String(x||"").trim().toLowerCase()));
-  let changed=false;(DB.studioQueue||[]).forEach(x=>{if(x.studio===studio&&completed.has(String(x.key||"").trim().toLowerCase())&&x.status!=="completed"){x.status="completed";x.completedAt=Date.now();changed=true;}});
-  completed.forEach(key=>{const official=STUDIO_KEYS[studio].find(x=>String(x).trim().toLowerCase()===key);if(official&&!(DB.studioQueue||[]).some(x=>x.studio===studio&&String(x.key||"").trim().toLowerCase()===key)){DB.studioQueue.push({id:studio+"_completed_"+Date.now()+"_"+DB.studioQueue.length,studio,key:official,day:kstDay(),at:Date.now(),status:"completed",completedAt:Date.now(),automatic:false});changed=true;}});
-  if(changed)saveDB();
-  res.json({ok:true,studio,queue:ensureStudioDaily(studio,b.dailyTarget)});
-});
-app.post("/api/studio/complete",(req,res)=>{
-  const b=req.body||{},studio=b.studio==="dark"?"dark":"korean",key=String(b.key||"").trim().toLowerCase();let changed=0;
-  (DB.studioQueue||[]).forEach(x=>{if(x.studio===studio&&((b.id&&x.id===b.id)||(key&&String(x.key||"").trim().toLowerCase()===key))){x.status="completed";x.completedAt=Date.now();changed++;}});
-  if(changed)saveDB();res.json({ok:true,completed:changed,queue:ensureStudioDaily(studio,b.dailyTarget)});
-});
-app.get("/api/studio/queue", (req,res)=>res.json((DB.studioQueue||[]).slice(-120)));
+// 말맞춤 · 동심파괴 하루 한 편은 studio-daily.js (v339)
 
 let KEEPALIVE_ON=false; // 자기-핑 활성 여부(서버 자동 깨우기)
 // 외부 핑(Keep-alive): 서버를 깨우고, 근무 중이고 자율수행이 밀렸으면 그 자리에서 한 사이클 실행 + 상태 보고
@@ -15386,6 +15350,9 @@ app.post("/api/publish-schedule/toggle", (req,res)=>{
 
 // vNext stays isolated under /api/vnext and DB.vnext. Registering it here
 // keeps every existing route and the global authentication policy unchanged.
+installStudioDaily(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
+  ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
+
 installVNextRoutes({
   app,
   getDB: () => DB,
