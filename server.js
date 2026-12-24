@@ -294,9 +294,9 @@ async function agentAsk(dept, question, opts){
   opts = opts || {};
   if (!can(dept, "ask")) return { ok:false, error:denyNote(dept, "ask") };
   if (!useSupabase) return { ok:false, error:"Supabase 미설정" };
-  const genId = "ask_" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  const genId = crypto.randomUUID();
   const who = (typeof MEMBERS!=="undefined" && MEMBERS[dept]) || dept;
-  await supaInsert(CG_TABLE, {
+  await cgInsert({
     generation_id: genId,
     topic: (opts.title || "여쭐 것") + " — " + who,
     target_channel: opts.channel || "",
@@ -477,9 +477,9 @@ async function runRoutines(){
     }
     // 먼저 표시하지 않는다 — 실제로 시작된 뒤에 적어야 건너뛴 날이 안 생긴다
     try {
-      const genId = "gen_" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+      const genId = crypto.randomUUID();
       const topic = rt.name + " · " + now.day;
-      await supaInsert(CG_TABLE, {
+      await cgInsert({
         generation_id: genId,
         topic: topic,
         target_channel: rt.channel || "",
@@ -857,7 +857,13 @@ async function supaInsert(table, row){
               "Content-Type":"application/json", Prefer:"return=minimal" },
     body: JSON.stringify([row])
   });
+  if (!r.ok) console.error("저장 실패:", table, "HTTP "+r.status, (await r.text().catch(()=>"")).slice(0,200));
   return r.ok;
+}
+/* v333: 작업 칸(content_generations)이 저장되지 않으면 AI 를 부르지 않는다.
+   번호 모양이 표(uuid)와 달라 저장이 거절됐는데도 그대로 진행해, 8월 정기 작업 결과가 남지 않았다. */
+async function cgInsert(row){
+  if (!(await supaInsert(CG_TABLE, row))) throw new Error("작업을 저장하지 못해 시작하지 않았어요 ("+(row.topic||"제목 없음")+")");
 }
 
 // 토큰은 registered_services 에 등록된 것을 우선 쓰고, 없으면 환경변수
@@ -1006,6 +1012,7 @@ async function supaPatch(table, query, patch){
               "Content-Type":"application/json", Prefer:"return=minimal" },
     body: JSON.stringify(patch)
   });
+  if (!r.ok) console.error("고쳐 쓰기 실패:", table, "HTTP "+r.status, (await r.text().catch(()=>"")).slice(0,200));
   return r.ok;
 }
 async function supaInsertReturn(table, row){
@@ -2953,9 +2960,9 @@ app.post("/api/cs/to-content", async (req,res)=>{
       ? req.body.channels.map(x=>String(x).trim()).filter(Boolean)
       : ["인스타그램"];
     const topic = "자주 묻는 질문 — " + String(row.customer_question).slice(0,80);
-    const genId = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+    const genId = crypto.randomUUID();
 
-    await supaInsert(CG_TABLE, {
+    await cgInsert({
       generation_id: genId, topic,
       target_channel: channels.join(","),
       approval_status: "processing", stage: "queued",
@@ -3910,9 +3917,9 @@ app.post("/api/routines/run", async (req,res)=>{
     const rt = rows && rows[0];
     if (!rt) return res.status(404).json({ ok:false, error:"없는 루틴입니다" });
     const now = kstParts();
-    const genId = "gen_" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+    const genId = crypto.randomUUID();
     const topic = rt.name + " · " + now.day;
-    await supaInsert(CG_TABLE, {
+    await cgInsert({
       generation_id: genId, topic: topic, target_channel: rt.channel||"",
       approval_status:"processing", stage:"queued",
       created_at:new Date().toISOString(), heartbeat_at:new Date().toISOString(),
@@ -9267,7 +9274,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v332";
+const SERVER_VERSION = "v333";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
