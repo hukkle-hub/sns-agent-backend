@@ -2,17 +2,16 @@
 // 지키는 것: robots.txt가 막으면 읽지 않는다 · 기사 본문을 옮기지 않고 제목과 링크, 우리 말 요약만 쓴다
 //          원문에 없는 숫자가 든 문장은 코드가 지운다 · 사라/팔라는 말은 싣지 않는다
 const FEEDS = [   // [이름, 주소, 갈래, 며칠 안의 것까지]
-  ["농림축산식품부", "https://www.korea.kr/rss/dept_mafra.xml", "농", 3], ["해양수산부", "https://www.korea.kr/rss/dept_mof.xml", "농", 3],
-  ["정책브리핑", "https://www.korea.kr/rss/policy.xml", "정책", 2], ["중소벤처기업부", "https://www.korea.kr/rss/dept_mss.xml", "정책", 3],
+  ["농림축산식품부", "https://www.mafra.go.kr/bbs/home/792/rssList.do?row=50", "농", 4],
   ["한국농어민신문", "https://www.agrinet.co.kr/rss/allArticle.xml", "농", 3], ["농수축산신문", "https://www.aflnews.co.kr/rss/allArticle.xml", "농", 2],
   ["한국농정신문", "https://www.ikpnews.net/rss/allArticle.xml", "농", 3], ["농업인신문", "https://www.nongup.net/rss/allArticle.xml", "농", 3],
   ["식품음료신문", "https://www.thinkfood.co.kr/rss/allArticle.xml", "먹거리", 2], ["식품외식경제", "https://www.foodbank.co.kr/rss/allArticle.xml", "먹거리", 2],
-  ["남도일보", "https://www.namdonews.com/rss/allArticle.xml", "지역", 2], ["전남매일", "https://www.jndn.com/rss/allArticle.xml", "지역", 2], ["광주전남 뉴시스", "https://www.newsis.com/RSS/country.xml", "지역", 1.5],
+  ["남도일보", "https://www.namdonews.com/rss/allArticle.xml", "지역", 2], ["광주전남 뉴시스", "https://www.newsis.com/RSS/country.xml", "지역", 1.5],
   ["매일경제 증권", "https://www.mk.co.kr/rss/50200011/", "주식", 1.5], ["매일경제 경제", "https://www.mk.co.kr/rss/30100041/", "경제", 1.5],
-  ["한국경제 증권", "https://www.hankyung.com/feed/finance", "주식", 1.5], ["한국경제 경제", "https://www.hankyung.com/feed/economy", "경제", 1.5],
-  ["세계비즈 증권", "https://www.segyefn.com/views/rss/stock.xml", "주식", 1.5], ["뉴시스 경제", "https://www.newsis.com/RSS/economy.xml", "경제", 1.5], ["경향신문 경제", "https://www.khan.co.kr/rss/rssdata/economy_news.xml", "경제", 1.5],
+  ["뉴시스 경제", "https://www.newsis.com/RSS/economy.xml", "경제", 1.5], ["경향신문 경제", "https://www.khan.co.kr/rss/rssdata/economy_news.xml", "경제", 1.5],
   ["구글 급상승 검색어", "https://trends.google.com/trending/rss?geo=KR", "검색어", 2]
 ];
+const REV = 2;   // 소식통이나 글 쓰는 방법을 바꾸면 올린다: 오늘 신문을 새 방법으로 다시 만든다
 const UA = "MinanfarmPaper/1.0 (personal RSS reader)";
 const WATCH0 = ["고흥", "유자", "석류", "마늘", "미역", "한우", "쌀값", "농산물 온라인"];
 const NOWORD = new Set("오늘 내일 올해 내년 지난해 지난 이번 관련 위해 대한 통해 최대 최고 추진 개최 진행 발표 지원 확대 강화 운영 선정 실시 참여 기자 뉴스 단독 종합 속보 사진 포토 인사 부고 우리 한국 국내 전국 정부 장관 대표 사업 센터 이상 이하 이후 이전 가장 모두 함께 새해 연말 성탄 크리스마스 12월 11월 1월 24일 25일 26일 2026 2027 나선다 나서 한다 된다 있다 없다 the and for".split(" "));
@@ -93,18 +92,18 @@ export function installPaper(app, x){
     for (let k = 0; k < 2 && !ed; k++){ const o = parse(await ask(sys, user + why, 6000), null); if (!o) { why = "\n\n[지난 답이 JSON이 아니었다. JSON만 답하라]"; continue; } const c = check(o, items); if (c.front.length >= 2) ed = c; else why = "\n\n[지난 답은 근거 번호가 없거나 자료에 없는 숫자가 있어 버려졌다. 숫자를 줄이고 refs를 꼭 붙여라]"; }
     if (!ed) throw new Error("근거가 확인되는 기사를 충분히 쓰지 못했어요");
     Object.assign(ed, { day, at: Date.now(), read: all.length, from: [...new Set(all.map(i => i.by))].length, days: rise.days, words: rise.rows.slice(0, 8), watch: rise.watch.map(w => { const hit = items.concat(all).find(i => inc(T(i), w.w)); return Object.assign(w, hit ? { title: hit.title, url: hit.url, by: hit.by } : {}); }) });
-    await store.put("paper/" + day + ".json", Buffer.from(JSON.stringify(ed)), "application/json"); cache[day] = ed;
-    p.days = p.days.filter(d => d.day !== day).concat({ day, head: ed.head, at: ed.at }).sort((a, b) => a.day < b.day ? -1 : 1).slice(-400);
+    await store.put("paper/" + day + ".json", Buffer.from(JSON.stringify(ed)), "application/json"); cache[day] = ed; p.last = ed; const F = new Set(FEEDS.map(f => f[0])); for (const k in p.feeds) if (!F.has(k)) delete p.feeds[k];
+    p.days = p.days.filter(d => d.day !== day).concat({ day, head: ed.head, at: ed.at, rev: REV }).sort((a, b) => a.day < b.day ? -1 : 1).slice(-400);
     console.log("아침 신문:", ed.head, "· 읽은 소식", all.length, "· 1면", ed.front.length, "흐름", ed.flow.length, "경제", ed.money.length, "· 지운 문장", ed.cut);
   }
   async function run(force){
-    const p = P(), day = kstDay(); if (busy || !hasAI()) return; if (!force){ if (p.days.some(d => d.day === day) || (p.days.length && kstNow().getUTCHours() < 5)) return; if (p.tryDay !== day){ p.tryDay = day; p.fails = 0; p.nextAt = 0; p.forced = 0; } if ((p.fails || 0) >= 4 || Date.now() < (p.nextAt || 0)) return; }
+    const p = P(), day = kstDay(); if (busy || !hasAI()) return; if (!force){ if (p.days.some(d => d.day === day && d.rev === REV) || (p.days.length && !p.days.some(d => d.day === day) && kstNow().getUTCHours() < 5)) return; if (p.tryDay !== day){ p.tryDay = day; p.fails = 0; p.nextAt = 0; p.forced = 0; } if ((p.fails || 0) >= 4 || Date.now() < (p.nextAt || 0)) return; }
     busy = true; p.err = "";
     try { await make(day); p.fails = 0; } catch (e) { p.fails = (p.fails || 0) + 1; p.err = String(e.message || e).slice(0, 160); p.nextAt = Date.now() + 15 * 60000; console.warn("아침 신문 실패:", p.err); }
     finally { busy = false; const f = Object.entries(P().feeds), bad = f.filter(([, v]) => !v.ok); console.log("신문 소식통 " + (f.length - bad.length) + "/" + f.length + (bad.length ? " · 못 읽음: " + bad.map(([k, v]) => k + "(" + v.err + ")").join(", ") : "")); saveDB(); }
   }
   setTimeout(() => run().catch(() => {}), (+x.bootMs || 45000) * 1.5); setInterval(() => run().catch(() => {}), 5 * 60000);
-  const load = async day => cache[day] || (cache[day] = await readJ("paper/" + day + ".json"));
+  const load = async day => cache[day] || (cache[day] = await readJ("paper/" + day + ".json") || ((P().last || {}).day === day ? P().last : null));
   app.get("/api/paper", async (req, res) => { try { const p = P(), day = /^\d{4}-\d\d-\d\d$/.test(req.query.day || "") ? req.query.day : (p.days.slice(-1)[0] || {}).day; const ed = day && p.days.some(d => d.day === day) ? await load(day) : null; if (!ed) delete cache[day];
     res.json({ ok: true, today: kstDay(), busy, err: p.err || "", paper: ed, days: p.days.slice(-60).reverse(), watch: p.watch, feeds: Object.entries(p.feeds).map(([k, v]) => ({ name: k, ok: v.ok, n: v.n, err: v.err })) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/paper/watch", (req, res) => { const a = Array.isArray((req.body || {}).words) ? req.body.words : []; P().watch = [...new Set(a.map(w => String(w).replace(/\s+/g, " ").trim().slice(0, 20)).filter(w => w.length >= 2))].slice(0, 20); saveDB(); res.json({ ok: true, watch: P().watch }); });
