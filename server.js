@@ -15386,7 +15386,7 @@ const studioStore = (() => {
 })();
 const goheung = installGoheung(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 const paper = installPaper(app, { local: async h => { await goheung.wait(); return goheung.recent(h); }, getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
-installStudioDaily(app, { pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
+installStudioDaily(app, { pcJobs: () => goheung.pcJobs(), pcRead: b => goheung.pcRead(b), pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
 
 installVNextRoutes({

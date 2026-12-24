@@ -125,7 +125,8 @@ export function installStudioFinal(app, x){
       if (out.length >= 20) break; }
     if (x.pcMore) out.push(...await x.pcMore().catch(() => []));
     const want = []; for (const q of Q().filter(q => q.want && q.video && q.video.onPc && q.saved).slice(0, 5)){ const p = "final/" + q.id + "_v" + q.saved.v + ".mp4"; want.push({ id: q.id, v: q.saved.v, put: await store.signPut(p) }); }
-    res.json({ ok: true, items: out, want }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
+    res.json({ ok: true, items: out, want, read: x.pcJobs && b.can === "read" ? x.pcJobs() : [] }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
+  app.post("/api/pc/read", async (req, res) => { try { res.json({ ok: !!(x.pcRead && await x.pcRead(req.body || {})) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/pc/saved", (req, res) => { const b = req.body || {}; if (x.pcMoreSaved && x.pcMoreSaved(String(b.id || ""))) return res.json({ ok: true }); const q = byId(b.id); if (!q) return res.json({ ok: false }); q.saved = { v: +b.v || 1, at: Date.now() }; saveDB(); res.json({ ok: true }); });
   app.post("/api/pc/back", async (req, res) => { const b = req.body || {}, q = byId(b.id); if (!q || !q.want || !q.video || !q.saved) return res.json({ ok: false }); if (b.missing){ delete q.want; q.video.lost = true; saveDB(); return res.json({ ok: true }); }
     const p = "final/" + q.id + "_v" + q.saved.v + ".mp4"; if (!(await store.has(p))) return res.json({ ok: false }); q.video.path = p; delete q.video.onPc; delete q.video.lost; delete q.want; q.backAt = Date.now(); saveDB(); res.json({ ok: true }); });
