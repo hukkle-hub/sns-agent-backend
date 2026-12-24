@@ -2527,7 +2527,7 @@ const GH_BACK = process.env.GH_BACK_RAW || "https://raw.githubusercontent.com/hu
 const REPO_FILES = {
   "agent-manager.html": GH_APP  + "agent-manager.html",
   "settings.html":      GH_APP  + "settings.html",
-  "index.html":         GH_APP  + "index.html",
+  "old.html":           GH_APP  + "old.html",
   "server.js":          GH_BACK + "server.js"
 };
 const PATCH_STORE = new Map();          // id → { file, before, after, at }
@@ -9274,7 +9274,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v333";
+const SERVER_VERSION = "v334";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
@@ -12813,7 +12813,7 @@ function flowAdd(d){
   DB.flows = DB.flows || [];
   const old = DB.flows.find(x=>x.url===d.url); if(old) return old;
   const f = { id:String(Date.now())+"_"+Math.floor(Math.random()*1000), url:d.url, title:flowCut(d.title||"제목 없음",80), kind:FLOW_KINDS[d.kind]?d.kind:(flowKind(d.category)||"일상"),
-    tags:(d.tags||[]).slice(0,10), text:String(d.text||"").slice(0,12000), at:Date.now(), postedAt:d.postedAt||Date.now(), done:{}, polished:false };
+    tags:(d.tags||[]).slice(0,10), text:String(d.text||"").slice(0,12000), at:Date.now(), postedAt:d.postedAt||Date.now(), done:{}, skip:{}, on:d.on!==false, polished:false };
   f.parts = flowBasic(f); DB.flows.push(f);
   if(DB.flows.length>100) DB.flows = DB.flows.slice(-100);
   saveDB(); return f;
@@ -12841,7 +12841,7 @@ function flowScan(force){
     const first = !DB.flowScanAt; let added=0;
     try{
       const items = flowRss(await flowGet("https://"+h+"/rss")).filter(x=>x.url&&x.title).slice(0, first?5:30); // 처음에는 최근 글 다섯 개만
-      for(const x of items.reverse()){ let u; try{ u=flowUrl(x.url); }catch(e){ continue; } if((DB.flows||[]).some(f=>f.url===u)||(DB.flowGone||[]).includes(u)) continue; flowAdd(Object.assign(x,{url:u})); added++; }
+      for(const x of items.reverse()){ let u; try{ u=flowUrl(x.url); }catch(e){ continue; } if((DB.flows||[]).some(f=>f.url===u)||(DB.flowGone||[]).includes(u)) continue; flowAdd(Object.assign(x,{url:u, on:!first||x.postedAt>Date.now()-14*86400000})); added++; /* 처음 연결할 때 2주 넘은 글은 쉬게 둔다 */ }
       DB.flowScanAt=Date.now(); DB.flowScanErr=""; saveDB();
       return { added, note:"" };
     }catch(e){ DB.flowScanAt=Date.now(); DB.flowScanErr=String(e.message||e).slice(0,160); return { added, note:DB.flowScanErr }; }
@@ -12850,8 +12850,14 @@ function flowScan(force){
 }
 app.get("/api/flow/list", async (req,res)=>{
   const s = await flowScan(req.query.scan==="1").catch(e=>({ note:String(e.message||e) }));
-  res.json({ ok:true, blog:flowBlogHost(), scanAt:DB.flowScanAt||0, added:s.added||0, note:s.note||"", ai:!!process.env.ANTHROPIC_API_KEY, kinds:FLOW_KINDS, channels:FLOW_CH, flows:(DB.flows||[]).slice().sort((a,b)=>b.postedAt-a.postedAt).slice(0,40).map(flowOut) });
+  res.json({ ok:true, blog:flowBlogHost(), scanAt:DB.flowScanAt||0, added:s.added||0, note:s.note||"", ai:!!process.env.ANTHROPIC_API_KEY, store:useSupabase, version:SERVER_VERSION, kinds:FLOW_KINDS, channels:FLOW_CH, flows:(DB.flows||[]).slice().sort((a,b)=>b.postedAt-a.postedAt).slice(0,40).map(flowOut) });
 });
+app.get("/api/flow/log", (req,res)=> res.json({ ok:true, log:(DB.flowLog||[]).slice(-300).reverse() }));
+function flowMark(f, ch, key, on){ // done(올렸음) / skip(안 올림) 표시와 기록을 함께 남긴다
+  f[key]=f[key]||{}; DB.flowLog=DB.flowLog||[];
+  if(on && !f[key][ch]){ f[key][ch]=Date.now(); DB.flowLog.push({ at:f[key][ch], id:f.id, title:f.title, url:f.url, channel:ch, act:key }); if(DB.flowLog.length>1000) DB.flowLog=DB.flowLog.slice(-1000); }
+  if(!on && f[key][ch]){ delete f[key][ch]; const i=DB.flowLog.map(x=>x.id===f.id&&x.channel===ch&&x.act===key).lastIndexOf(true); if(i>=0) DB.flowLog.splice(i,1); }
+}
 app.post("/api/flow/blog", (req,res)=>{
   const h=String((req.body||{}).blog||"").trim().replace(/^https?:\/\//,"").replace(/\/.*$/,"").toLowerCase(), v=h.indexOf(".")>=0?h:h+".tistory.com";
   if(!/^[a-z0-9-]+\.tistory\.com$/.test(v)) return res.status(400).json({ error:"티스토리 주소를 적어 주세요 (예: minanfarm.tistory.com)" });
@@ -12876,7 +12882,8 @@ const flowFind = id=>(DB.flows||[]).find(x=>x.id===String(id));
 app.post("/api/flow/save", (req,res)=>{ /* 고친 글, 칸 바꾸기, 올렸다는 표시 */
   const b=req.body||{}, f=flowFind(b.id); if(!f) return res.status(404).json({ error:"글을 찾지 못했어요" });
   if(FLOW_KINDS[b.kind] && b.kind!==f.kind){ f.parts.homepage=f.parts.homepage.replace(/^\[[^:\]]+:/,"["+b.kind+":"); f.kind=b.kind; }
-  if(FLOW_CH[b.channel]){ if(typeof b.text==="string") f.parts[b.channel]=b.text.slice(0,8000); if(typeof b.done==="boolean"){ if(b.done) f.done[b.channel]=Date.now(); else delete f.done[b.channel]; } }
+  if(FLOW_CH[b.channel]){ if(typeof b.text==="string") f.parts[b.channel]=b.text.slice(0,8000); if(typeof b.done==="boolean"){ if(b.done) flowMark(f,b.channel,"skip",false); flowMark(f,b.channel,"done",b.done); } if(typeof b.skip==="boolean"){ if(b.skip) flowMark(f,b.channel,"done",false); flowMark(f,b.channel,"skip",b.skip); } }
+  if(typeof b.on==="boolean") f.on=b.on;
   saveDB(); res.json({ ok:true, flow:flowOut(f) });
 });
 app.post("/api/flow/delete", (req,res)=>{ const f=flowFind((req.body||{}).id); if(f){ DB.flows=DB.flows.filter(x=>x!==f); DB.flowGone=(DB.flowGone||[]).concat(f.url).slice(-200); saveDB(); } res.json({ ok:true }); });
@@ -12893,11 +12900,13 @@ app.post("/api/flow/polish", async (req,res)=>{
     const ins=g("인스타"), th=g("스레드"), ka=g("카카오"), paras=g("글").split("\n").map(s=>s.trim()).filter(Boolean);
     if(!ins||!th||!ka||!paras.length) throw new Error("AI 답이 중간에 끊겼어요. 기본 글은 그대로 두었습니다");
     const goods=g("나는것").split(/[,，、]/).map(s=>s.trim()).filter(x=>x && f.text.includes(x) && !/한우|소고기/.test(x)), place=g("동네").split("\n")[0];
+    const keep=Object.assign({}, f.parts);
     f.parts={ instagram:ins, thread:th+"\n\n"+f.url, kakao:ka+"\n\n이야기 보기 "+f.url, homepage:flowHomepage(f,{ title:g("제목").split("\n")[0], place:/[읍면동리]$/.test(place)&&f.text.includes(place.split(" ").pop())?place:"", line:g("한줄").split("\n")[0]||f.title, paras, goods }) };
+    Object.keys(FLOW_CH).forEach(c=>{ if((f.done||{})[c]||(f.skip||{})[c]) f.parts[c]=keep[c]; }); // 이미 올린 글은 그대로 둔다
     // 원문에 없는 숫자가 들어왔으면 알려 준다(지어낸 수치 막기)
     const nums=s=>(String(s).replace(/https?:\S+|카페24/g,"").match(/\d[\d,.]*/g)||[]).map(x=>x.replace(/[,.]+$/,"").replace(/,/g,"")), src=new Set(nums(f.title+" "+f.text));
-    f.warn=[...new Set(nums(Object.values(f.parts).join("\n")).filter(n=>!src.has(n)))].slice(0,6);
-    f.polished=true; f.done={};
+    f.warn=[...new Set(nums(Object.keys(f.parts).filter(c=>!(f.done||{})[c]&&!(f.skip||{})[c]).map(c=>f.parts[c]).join("\n")).filter(n=>!src.has(n)))].slice(0,6);
+    f.polished=true;
   }catch(e){ logError("flow-polish", e); delete f.busy; saveDB(); return res.status(500).json({ error:String(e.message||e).slice(0,200) }); }
   delete f.busy; saveDB(); res.json({ ok:true, flow:flowOut(f) });
 });
