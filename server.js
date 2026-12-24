@@ -4402,7 +4402,7 @@ function shrinkPayload(payload, size){
    이제 시각만 바뀐 것은 바뀐 것으로 치지 않는다(3시간에 한 번만 올림). 사람이 누른 것은 20초, 서버가 혼자 하는 일은 10분에 모아 올린다. */
 const SAVE_IDLE_MS = +process.env.SAVE_IDLE_MS || 3 * 3600000, SAVE_AUTO_MS = +process.env.SAVE_AUTO_MS || 10 * 60000;
 let _lastUploadAt = 0, _userAt = 0, _keyHash = {}, _upDay = "", _upN = 0, _upBytes = 0;
-const maskTime = (k, v) => (k === "updatedAt" ? undefined : typeof v === "number" && v > 1.6e12 && v < 2.2e12 ? "T" : v);
+const maskTime = (k, v) => (k === "updatedAt" || k === "src" && v && !Array.isArray(v) && typeof v === "object" || k === "feeds" ? undefined : typeof v === "number" && v > 1.6e12 && v < 2.2e12 ? "T" : v);
 function changedKeys(payload){ const out = [], next = {}; for (const k in payload){ if (k === "updatedAt") continue; next[k] = crypto.createHash("sha1").update(JSON.stringify(payload[k], maskTime) || "").digest("hex"); if (next[k] !== _keyHash[k]) out.push(k); } for (const k in _keyHash) if (!(k in next)) out.push(k); return { out, next }; }
 function flushSave(force){
   _saveTimer = null; _firstDirtyAt = 0;
@@ -9301,7 +9301,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v346";
+const SERVER_VERSION = "v347";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
