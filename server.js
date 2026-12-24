@@ -28,6 +28,7 @@ import fs from "fs";
 import path from "path";
 import { installVNextRoutes } from "./vnext-core.js";
 import { installStudioDaily } from "./studio-daily.js";
+import { installPaper } from "./paper.js";
 
 // .env 자동 로드 (의존성 없이) — start 스크립트가 만든 .env에서 키를 읽음
 try {
@@ -15382,7 +15383,8 @@ const studioStore = (() => {
     async del(ps){ const r = await fetch(U()+"/object/"+B, { method:"DELETE", headers:{ ...H(), "Content-Type":"application/json" }, body: JSON.stringify({ prefixes: ps }) }); if (!r.ok) throw new Error("정리 실패"); }
   };
 })();
-installStudioDaily(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
+const paper = installPaper(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
+installStudioDaily(app, { pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
 
 installVNextRoutes({
