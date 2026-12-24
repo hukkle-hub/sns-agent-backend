@@ -4381,7 +4381,8 @@ function shrinkPayload(payload, size){
     const n = hard ? Math.max(3, Math.floor(keep/2)) : keep;
     if (arr.length > n){
       const dropped = arr.length - n;
-      payload[k] = arr.slice(-n);
+      // v336: 그냥 버리지 않고 archive 표로 옮긴다(회의록·작업 기록이 사라지던 문제)
+      payload[k] = trimArchive(arr, n, k, "save-trim");
       if (Array.isArray(DB[k])) DB[k] = DB[k].slice(-n);   // 메모리에서도 덜어낸다
       cut.push(k+" "+dropped+"건");
     }
@@ -9276,7 +9277,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v335";
+const SERVER_VERSION = "v336";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 app.get("/api/version", (req,res)=> res.json({ ok:true, version: SERVER_VERSION, bootedAt: SERVER_BOOTED_AT, uptimeSec: Math.round((Date.now()-SERVER_BOOTED_AT)/1000) }));
@@ -12817,7 +12818,7 @@ function flowAdd(d){
   const f = { id:String(Date.now())+"_"+Math.floor(Math.random()*1000), url:d.url, title:flowCut(d.title||"제목 없음",80), kind:FLOW_KINDS[d.kind]?d.kind:(flowKind(d.category)||"일상"),
     tags:(d.tags||[]).slice(0,10), text:String(d.text||"").slice(0,12000), at:Date.now(), postedAt:d.postedAt||Date.now(), done:{}, skip:{}, on:d.on!==false, polished:false };
   f.parts = flowBasic(f); DB.flows.push(f);
-  if(DB.flows.length>100) DB.flows = DB.flows.slice(-100);
+  if(DB.flows.length>100) DB.flows = trimArchive(DB.flows, 100, "flows", null);
   saveDB(); return f;
 }
 function flowRss(xml){
@@ -12857,7 +12858,7 @@ app.get("/api/flow/list", async (req,res)=>{
 app.get("/api/flow/log", (req,res)=> res.json({ ok:true, log:(DB.flowLog||[]).slice(-300).reverse() }));
 function flowMark(f, ch, key, on){ // done(올렸음) / skip(안 올림) 표시와 기록을 함께 남긴다
   f[key]=f[key]||{}; DB.flowLog=DB.flowLog||[];
-  if(on && !f[key][ch]){ f[key][ch]=Date.now(); DB.flowLog.push({ at:f[key][ch], id:f.id, title:f.title, url:f.url, channel:ch, act:key }); if(DB.flowLog.length>1000) DB.flowLog=DB.flowLog.slice(-1000); }
+  if(on && !f[key][ch]){ f[key][ch]=Date.now(); DB.flowLog.push({ at:f[key][ch], id:f.id, title:f.title, url:f.url, channel:ch, act:key }); if(DB.flowLog.length>1000) DB.flowLog=trimArchive(DB.flowLog, 1000, "flowLog", null); }
   if(!on && f[key][ch]){ delete f[key][ch]; const i=DB.flowLog.map(x=>x.id===f.id&&x.channel===ch&&x.act===key).lastIndexOf(true); if(i>=0) DB.flowLog.splice(i,1); }
 }
 app.post("/api/flow/blog", (req,res)=>{
