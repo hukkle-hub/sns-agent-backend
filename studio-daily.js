@@ -213,7 +213,9 @@ export function installStudioDaily(app, x){
     if (!c.on){ s.note = "꺼져 있어요"; return; }
     if (!force && kstNow().getUTCHours() < 6) return;
     if (s.tryDay !== day){ s.tryDay = day; s.fails = 0; s.nextAt = 0; }
-    if (getDB().studioQueue.filter(q => q.studio === st && q.day === day && q.status !== "duplicate").length >= c.n) return;
+    // 열쇠를 처음 넣은 날은 새 조사를 한 편 더 해서 제대로 되는지 바로 보여준다
+    const first = st === "dark" && hasAI() && !s.used.some(u => u.thesis) ? 1 : 0;
+    if (getDB().studioQueue.filter(q => q.studio === st && q.day === day && q.status !== "duplicate").length >= c.n + first) return;
     if (open(st).length >= OPEN_MAX){ s.note = "검수할 것이 " + open(st).length + "개 쌓여서 쉬고 있어요. 하나 정리하면 다시 만들어요"; return; }
     if ((s.fails||0) >= 4 || Date.now() < (s.nextAt||0)) return;
     busy[st] = true;

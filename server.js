@@ -8384,11 +8384,11 @@ async function ttsGemini(text, voiceName){
       if (dj.error){
         lastErr = mdl+": "+String(dj.error.message||JSON.stringify(dj.error)).slice(0,160);
         // 모델 없음/권한 오류면 다음 후보, 그 외(키·쿼터 등)는 즉시 중단
-        if (/not found|not supported|permission|invalid model|404/i.test(String(dj.error.message||""))) continue;
+        if (/not found|not supported|permission|invalid model|404|quota|exhausted|overloaded|unavailable|high demand/i.test(String(dj.error.message||""))) continue;   // 한도·혼잡도 모델마다 따로라 다음 모델로(v340)
         throw new Error("Gemini TTS: "+lastErr);
       }
       d = dj; usedModel = mdl; break;
-    } catch(e){ lastErr = mdl+": "+String(e.message||e).slice(0,160); if(!/not found|not supported|404/i.test(lastErr)) { logError("tts", e); throw e; } }
+    } catch(e){ lastErr = mdl+": "+String(e.message||e).slice(0,160); if(!/not found|not supported|404|quota|exhausted|overloaded|unavailable|high demand/i.test(lastErr)) { logError("tts", e); throw e; } }
   }
   if (!d) { const err=new Error("Gemini TTS 모델 호출 실패 — "+(lastErr||"원인 미상")); logError("tts", err); throw err; }
   if (usedModel && usedModel !== TTS_MODEL) TTS_MODEL = usedModel; // 성공 모델 기억
@@ -9283,7 +9283,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v339";
+const SERVER_VERSION = "v340";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -15350,6 +15350,17 @@ app.post("/api/publish-schedule/toggle", (req,res)=>{
 
 // vNext stays isolated under /api/vnext and DB.vnext. Registering it here
 // keeps every existing route and the global authentication policy unchanged.
+// v340: 새 열쇠를 넣으면 글과 음성이 진짜로 되는지 하루 한 번만 짧게 시험하고 기록한다(열쇠 값은 남기지 않는다)
+async function aiSelfCheck(){
+  if (!geminiKey()) return;
+  if (DB.aiCheck && DB.aiCheck.day === kstDay() && DB.aiCheck.text && DB.aiCheck.voice) return;
+  const out = { day: kstDay(), at: Date.now(), text: false, voice: false, note: "" };
+  try { const t = await geminiText("한국어로 '준비됐어요'라고만 답하세요.", 60); out.text = !!t; out.note += "글: " + String(t).slice(0, 30); } catch(e){ out.note += "글 실패: " + String(e.message||e).slice(0, 160); }
+  try { const a = await ttsGemini("준비됐어요.", "Kore"); out.voice = !!a; out.note += " / 음성: " + TTS_MODEL; } catch(e){ out.note += " / 음성 실패: " + String(e.message||e).slice(0, 200); }
+  DB.aiCheck = out; saveDB(); console.log("AI 점검:", out.note);
+}
+setTimeout(()=> aiSelfCheck().catch(e=>console.warn("AI 점검 예외:", String(e.message||e))), 15000);
+
 installStudioDaily(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
 
