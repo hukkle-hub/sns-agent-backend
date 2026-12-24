@@ -1,0 +1,18 @@
+{"checked":"2026-12-24","algo":[
+{"t":"유튜브는 영상을 밀어 주지 않아요. 사람마다 골라 줘요","s":"누가 유튜브를 켜는 순간, 그 사람이 본 기록과 상황에 맞춰 목록을 새로 만들어요. 그래서 '알고리즘에 맞추기'보다 '누가 볼 영상인지' 정하는 게 먼저예요.","do":"영상마다 볼 사람을 한 줄로 적어요. 예: 겨울에 유자청을 처음 담그는 사람","by":"유튜브 추천 책임자 인터뷰 정리(OutlierKit)","url":"https://outlierkit.com/resources/how-youtube-recommendations-work/"},
+{"t":"첫 한 시간이 안 좋아도 끝난 게 아니에요","s":"유튜브는 몇 주 동안 계속 사람들에게 보여 보며 확인해요. 올린 지 한 달이 지나서 가장 많이 보는 영상도 많아요.","do":"조회수가 적다고 바로 지우지 말고, 제철이 돌아오면 다시 확인해요","by":"유튜브 추천 책임자 인터뷰 정리(OutlierKit)","url":"https://outlierkit.com/resources/how-youtube-recommendations-work/"},
+{"t":"새 채널은 '주제'로 연결돼요","s":"본 사람이 아직 없으니, 유튜브는 영상의 주제와 그 주제를 좋아하는 사람을 맞춰 봐요. 이것저것 섞으면 누구에게 보여 줄지 알기 어려워요.","do":"처음 10편은 한 주제로 가요. 우리는 '고흥의 제철'이 좋아요","by":"유튜브 추천 책임자 인터뷰 정리(OutlierKit)","url":"https://outlierkit.com/resources/how-youtube-recommendations-work/"},
+{"t":"쇼츠는 첫 1~3초에서 갈려요","s":"쇼츠에서는 넘기지 않고 계속 본 비율과 얼마나 오래 봤는지를 봐요. 인사나 로고로 시작하면 그 사이에 넘어가요.","do":"결과부터 보여 줘요. 유자를 자르는 순간, 소가 고개를 드는 순간부터","by":"YouMind 정리","url":"https://youmind.com/ko-KR/blog/youtube-algorithm-and-shorts-algorithm-how-videos-get-recommended"},
+{"t":"조회수 세는 법이 바뀌었어요 (2026년 8월 24일)","s":"이제 재생이 시작되는 순간 1회로 세요. 보이는 조회수는 늘지만 수익 계산은 그대로예요. 실제로 본 사람은 '유효 조회수'로 따로 봐야 해요.","do":"유튜브 스튜디오에서 조회수 말고 유효 조회수를 적어 둬요","by":"인사이트","url":"https://www.insight.co.kr/news/568830"},
+{"t":"검색은 제목 앞부분이 중요해요","s":"검색에서는 제목·썸네일·설명·본 사람의 반응이 태그보다 중요해요.","do":"사람들이 찾는 말을 제목 맨 앞에 둬요. 예: '유자청 만들기, 쓴맛 안 나게'","by":"YouMind 정리","url":"https://youmind.com/ko-KR/blog/youtube-algorithm-and-shorts-algorithm-how-videos-get-recommended"},
+{"t":"같은 틀로 찍어 낸 영상은 돈을 못 벌 수 있어요","s":"AI를 써도 되지만, 틀은 같고 내용만 조금 바꾼 영상으로 채운 채널은 수익이 막힐 수 있어요. AI 인물이 돈이나 건강을 조언하는 영상도 마찬가지예요. 채널 전체를 보고 판단해요.","do":"말맞춤만 줄줄이 올리지 말고 고흥 실제 영상을 섞어요","by":"Metricool","url":"https://metricool.com/youtube-ai-content-rules-monetization/"}],
+"work":[
+{"t":"제목과 썸네일을 찍기 전에 정해요","s":"다 만든 뒤에 붙이지 않고, 찍기 전에 제목 후보를 3개 적어요. 제목이 안 나오면 그 소재는 아직 약한 거예요.","do":"완성본에 고칠 점 말하기: '제목 후보 3개 줘'","by":"SNS밈","url":"https://snsmeme.com/blog/youtube-filming-routine-first-two-weeks"},
+{"t":"대본은 글이 아니라 장면 순서로 써요","s":"할 말을 다 적기보다 '무엇을 어떤 순서로 보여 줄지'를 적어요. 길게 한 번에 찍지 말고 끊어 찍으면 편집이 쉬워요.","do":"휴대폰으로 한 장면 5초씩 6장면만 찍어요","by":"SNS밈","url":"https://snsmeme.com/blog/youtube-filming-routine-first-two-weeks"},
+{"t":"하나를 찍어 여러 개로 써요","s":"긴 영상 하나를 찍고 쇼츠 여러 개로 나눠 올리는 방식이 흔해요.","do":"블로그 글 하나 → 쇼츠 2개 → 인스타 사진 → 홈페이지 이야기","by":"클립파이","url":"https://clippie.kr/youtube-automation-ai-guide-2026/"},
+{"t":"썸네일은 유튜브가 시험해 줘요","s":"유튜브 스튜디오에서 제목·썸네일을 여러 개 넣고 어느 쪽을 더 오래 보는지 견줄 수 있어요.","do":"사진이 큰 것과 글자가 큰 것, 두 가지로 시험해요","by":"YouMind 정리","url":"https://youmind.com/ko-KR/blog/batch-and-automated-youtube-thumbnail-workflows-for-teams"}],
+"model":[
+{"t":"거창한 청년","s":"정해진 대본 없이 카메라를 켜 두고 농부와 이야기해요. 소개한 농가 약 35곳 중 19곳의 물량이 모두 팔렸어요. 구독자는 12만 5천여 명이에요.","do":"우리 '이웃 농가' 이야기의 가장 좋은 본보기예요. 물건보다 사람 이야기를 먼저 찍어요","by":"유튜브 공식 블로그·경남매일","url":"https://blog.youtube/intl/ko-kr/creator-and-artist-stories/creator-of-the-month-apr26/"},
+{"t":"솔바위농원","s":"처음 한 달 반은 구독자가 30명쯤이었어요. 다른 농사 영상을 보고 공부한 뒤 '때에 맞는 정보'를 올리자 늘었고, 감자 키우는 법 영상 하나로 일주일에 2,500명이 늘었어요.","do":"제철보다 2~3주 먼저 올려요. 지금은 설 선물, 한파에 유자나무 지키기","by":"블로터","url":"https://www.bloter.net/news/articleView.html?idxno=36722"},
+{"t":"고성 양계장 김은주 씨","s":"농장에서 휴대폰과 삼각대로 짧은 영상을 찍었어요. 닭 이야기가 400만 조회를 넘었고 한 달 매출이 2천만 원이 됐어요.","do":"우리도 소가 있어요. 팔지 않더라도 동물은 사람을 멈추게 해요","by":"네이트뉴스","url":"https://m.news.nate.com/view/20260926n00234"},
+{"t":"2026년에 뜬 채널의 공통점","s":"올해 구독자가 많이 는 채널은 꾸밈없고 사람 냄새 나는 곳이 많았어요. AI로 건축 원리를 풀어 준 '신비한 건축사전'도 7위에 올랐어요.","do":"AI는 설명을 돕는 데, 얼굴은 진짜 고흥 사람과 풍경으로","by":"뉴닉","url":"https://newneek.co/@gosum_beat/article/49439"}]}
