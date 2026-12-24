@@ -11,10 +11,10 @@ const LOCAL = [
   ["남도신문", "https://www.newsjn.co.kr/rss/allArticle.xml"], ["굿모닝투데이", "https://www.gmitoday.com/rss/allArticle.xml"], ["데일리비즈온", "https://www.dailybizon.com/rss/allArticle.xml"],
   ["뉴스워커", "https://www.newsworker.co.kr/rss/allArticle.xml"], ["내외일보", "https://www.naewoeilbo.com/rss/allArticle.xml"],
   ["민주신문", "https://www.iminju.net/rss/allArticle.xml"], ["이코노믹포스트", "https://www.economicpost.co.kr/rss/rss_news.php"],
-  ["광주일보", "http://www.kwangju.co.kr/rss/allArticle.xml"], ["광남일보", "https://www.gwangnam.co.kr/rss/allArticle.xml"], ["전남일보", "https://www.jnilbo.com/rss/allArticle.xml"],
-  ["전라도뉴스", "https://www.jeolladonews.com/rss/allArticle.xml"], ["순천광장신문", "https://www.agoranews.kr/rss/allArticle.xml"], ["남도방송", "https://www.nbntv.co.kr/rss/allArticle.xml"], ["프레시안 전국", "https://www.pressian.com/api/v3/site/rss/section/5"]
+  ["전남일보", "https://www.jnilbo.com/rss/allArticle.xml"],
+  ["순천광장신문", "https://www.agoranews.kr/rss/allArticle.xml"], ["남도방송", "https://www.nbntv.co.kr/rss/allArticle.xml"],
 ];
-const BOARDS = [["고흥관광 공지", "https://tour.goheung.go.kr/front/M0000037/article/list.do", "공지"], ["고흥군의회 공지", "https://council.goheung.go.kr/main/board/2/60", "공지"]];
+const BOARDS = [["고흥관광 공지", "https://tour.goheung.go.kr/front/M0000037/article/list.do", "공지"]];
 export const isGo = t => /(^|[^가-힣])고흥|전남\s*고흥|고흥군/.test(String(t || ""));
 export const kindOf = t => /합격|수료|협약|간담회/.test(t) ? "뉴스" : /채용|구인|인턴|기간제|공공근로|일자리|근로자/.test(t) && /모집|채용|구인|접수|신청|공고/.test(t) ? "일자리" : /모집|신청|접수|지원사업|공모/.test(t) ? "모집" : "뉴스";
 const strip = h => String(h || "").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -64,6 +64,7 @@ export function installGoheung(app, x){
       const today = kstDay(); m.items = m.items.filter(i => i.type === "지원" ? (i.end ? i.end >= today : Date.now() - i.at < 60 * 864e5) : Date.now() - i.at < 60 * 864e5).sort((a, b) => b.at - a.at).slice(0, 900); m.at = Date.now();
       await store.put(F, Buffer.from(JSON.stringify(m)), "application/json"); g.at = Date.now(); saveDB();
       console.log("고흥 새 제목: " + m.items.slice(0, 12).map(i => i.type + "/" + i.title.slice(0, 40)).join(" | "));
+      const live = new Set(L.map(l => l[0]).concat([BIZ], BOARDS.map(b => b[0]))); for (const k in g.src) if (!live.has(k)) delete g.src[k];
       const s = Object.entries(g.src), no = s.filter(([, v]) => !v.ok); console.log("고흥 소식: 새것 " + n + "건 · 모두 " + m.items.length + "건 · 소식통 " + (s.length - no.length) + "/" + s.length + (no.length ? " · 못 읽음: " + no.map(([k, v]) => k + "(" + v.err + ")").join(", ") : ""));
     } catch (e) { console.warn("고흥 소식 실패:", String(e.message || e)); } finally { busy = false; }
   }
