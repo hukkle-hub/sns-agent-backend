@@ -47,9 +47,10 @@ export function installStudioStory(app, x){
     + "말투는 차분한 ‘~습니다’체. 감탄사와 과장을 쓰지 않는다. JSON만 출력한다.";
   const facts = t => "[이야기] " + t.key + "\n[대표 가설] " + (t.thesis || "") + "\n[흔히 아는 이야기] " + str(t.researchDoc.commonMemory, 700) + "\n[근거]\n" + basisOf(t).map((b, i) => (i+1) + ". " + str(b, 420)).join("\n") + "\n[가장 센 반론] " + str(t.researchDoc.strongestCounter, 420);
   // 사장님이 그동안 고르고 버리고 고친 것. 이게 없으면 매번 처음부터 짐작한다
-  function tasteText(){
-    const a = taste().slice(-8); if (!a.length) return "";
-    return "\n\n[사장님 취향 — 그동안 실제로 고른 것과 고친 것. 여기서 경향을 읽어라]\n" + a.map(z => "- 고름: “" + z.hook + "”" + (arr(z.rejected).length ? " / 안 고름: " + z.rejected.map(r => "“" + r + "”").join(", ") : "") + (arr(z.said).length ? " / 하신 말: " + z.said.join(" · ") : "") + (arr(z.edits).length ? " / 직접 고침: " + z.edits.map(e => "“" + e.a + "”→“" + e.b + "”").join(", ") : "")).join("\n");
+  const api = {};
+  function tasteText(key){
+    const w = api.wise ? api.wise(key) : "", a = taste().slice(-8); if (!a.length) return w;   // 채널 실제 조회수와 배운 것(v350)
+    return w + "\n\n[사장님 취향 — 그동안 실제로 고른 것과 고친 것. 여기서 경향을 읽어라]\n" + a.map(z => "- 고름: “" + z.hook + "”" + (arr(z.rejected).length ? " / 안 고름: " + z.rejected.map(r => "“" + r + "”").join(", ") : "") + (arr(z.said).length ? " / 하신 말: " + z.said.join(" · ") : "") + (arr(z.edits).length ? " / 직접 고침: " + z.edits.map(e => "“" + e.a + "”→“" + e.b + "”").join(", ") : "")).join("\n");
   }
 
   /* ---- 한지우: 훅 3개 ---- */
@@ -58,7 +59,7 @@ export function installStudioStory(app, x){
     let why = "";
     for (let k = 0; k < 3; k++){
       const j = parse(await ask(RULE + " 너는 카피라이터 한지우다. 사람들이 반대로 알고 있는 지점을 한 문장으로 친다.",
-        facts(t) + tasteText() + (past.length ? "\n\n[이미 냈던 훅 — 겹치지 않게] " + past.join(" / ") : "") + (talk ? "\n\n[사장님 말씀 — 이번에 꼭 반영] " + talk : "") + (why ? "\n\n[방금 낸 것의 문제] " + why : "")
+        facts(t) + tasteText(t.key) + (past.length ? "\n\n[이미 냈던 훅 — 겹치지 않게] " + past.join(" / ") : "") + (talk ? "\n\n[사장님 말씀 — 이번에 꼭 반영] " + talk : "") + (why ? "\n\n[방금 낸 것의 문제] " + why : "")
         + "\n\n서로 다른 각도의 훅 후보를 정확히 3개 내라. 각도가 겹치면 안 된다(예: 인물의 선택 / 빠진 장면 / 판본이 바뀐 까닭).\n"
         + '{"hooks":[{"angle":"각도 두세 낱말","hook":"첫 자막이 될 한 문장, 45자 이내","gap":"근거에 실제로 적힌 내용 한 문장","ending":"마지막에 남길 여운 한 문장","basis":[근거 번호]}]}', 1800), null);
       const h = arr(j && j.hooks).slice(0, 3).map(c => ({ angle: str(c.angle, 20), hook: str(c.hook, 80), gap: str(c.gap, 160), ending: str(c.ending, 120), basis: nums(c.basis, n) })), bad = j ? lintHooks(h, n) : ["JSON 형식이 깨졌다"];
@@ -84,7 +85,7 @@ export function installStudioStory(app, x){
     let why = "", best = null;
     for (let k = 0; k < 3; k++){
       const j = parse(await ask(RULE + " 너는 이야기팀 팀장 이서연이고, 그림 구상은 디자인팀 윤소희와 함께 한다." + (old ? " 사장님이 바꾸라는 것만 바꾸고 나머지 줄은 글자 그대로 둔다. 근거에 없는 사실을 넣어 달라고 하면 넣지 않고 reply 에 이유를 쓴다." : ""),
-        facts(t) + tasteText() + "\n\n[사장님이 고른 훅] " + c.hook + "\n[틈] " + c.gap + "\n[여운] " + c.ending
+        facts(t) + tasteText(t.key) + "\n\n[사장님이 고른 훅] " + c.hook + "\n[틈] " + c.gap + "\n[여운] " + c.ending
         + (old ? "\n\n[지금 대본]\n" + JSON.stringify({ title: s.title, shots: s.shots, lines: old }) + "\n[사장님 말씀] " + askText : "") + (best ? "\n\n[방금 쓴 것]\n" + JSON.stringify({ shots: best.S, lines: best.L }) : "") + (why ? "\n[고칠 문제] " + why : "") + HOW + SPEC, 4500), null);
       const L = lines(j && j.lines, n), S = arr(j && j.shots).slice(0, 8).map(z => str(typeof z === "string" ? z : z && (z.prompt || z.text), 600)), bad = j ? lintScript(L, S, n) : ["JSON 형식이 깨졌다"];
       if (bad.length){ why = bad.join(" / "); if (j && L.length >= 5 && !best) best = { j, L, S, bad }; continue; }
@@ -203,5 +204,5 @@ export function installStudioStory(app, x){
   setTimeout(() => { for (const q of live()) delete q.story.working; kick(); }, (+x.bootMs || 45000) + 6000); setInterval(kick, 5 * 60000);
   const slim = s => { const r = Object.assign({}, s); for (const k of ["past", "wrote", "told", "hookEdit", "askText"]) delete r[k]; if (r.title) r.caption = r.title + "｜원작, 어디까지 알고 있니?\n\n" + (r.desc || "") + "\n\n" + [...new Set(["쇼츠", "동화원작", "동심파괴"].concat(arr(r.tags).map(z => z.replace(/\s/g, ""))))].map(z => "#" + z).join(" ") + "\n(AI가 그린 그림과 AI 음성으로 만들었어요)"; return r; };
   const start = id => { const q = byId(id); if (!q) return "이야기를 찾지 못했어요"; if (q.story && q.story.st !== "drop") return "이미 시작한 이야기예요"; const t = topicOf(q); if (!t || basisOf(t).length < 3) return "원전 조사 문서가 없는 이야기예요"; begin(q); saveDB(); kick(); return ""; };
-  return { kick, pcMake, pcWant, pcBack, slim, board, start };
+  Object.assign(api, { kick, pcMake, pcWant, pcBack, slim, board, start }); return api;
 }
