@@ -97,7 +97,7 @@ export function installStudioMind(app, x){
       const b = v && O[+v.best - 1] ? +v.best - 1 : own; w.out = O[b]; w.alts = O.filter((o, i) => i !== b); if (b !== own){ w.pick = b + 1; w.why2 = WHO[s.by].name + "이 다 써 놓은 것을 견주어 이쪽을 골랐어요. " + str(v.why, 240); } trail(w, "pick", s.by, "세 안을 나란히 보고 ‘" + w.out.title + "’ 쪽을 골랐어요. " + str(v && v.why, 160)); w.st = "check";
       const take = str(v && v.take, 200); if (take.length > 6){ await write(w, "[지금 글]\n제목: " + w.out.title + "\n" + w.out.body + "\n\n[동료가 다른 안에서 가져오자고 한 것]\n" + take + "\n\n맞는 말이면 살리고, 글자 수 같은 기준을 어기게 되면 하지 않는다."); } },
     async check(w){
-      const r = SEAT[w.who].by, src = w.ev.map(e => e.text).join("\n") + x.memo() + w.goal + w.notes.join(" ") + w.web + (x.today ? x.today() : ""), all = w.out.title + "\n" + w.out.body, hard = [];
+      const r = SEAT[w.who].by, src = w.ev.map(e => e.text).join("\n") + x.memo() + w.goal + " " + w.why + " " + w.notes.join(" ") + w.web + (x.today ? x.today() : ""), all = w.out.title + "\n" + w.out.body, hard = [];
       const bad = madeUp(all, src); if (bad.length) hard.push({ rule: "자료에 없는 숫자", why: bad.slice(0, 6).join(", ") + " — 자료 어디에도 없다. 빼거나 빈칸으로 둔다" });
       const cp = copied(all, w.web); if (cp.length) hard.push({ rule: "베낀 문장", why: "웹 글과 그대로 겹친다: “" + cp[0] + "…” — 우리 말로 새로 쓴다" });
       const cl = (all.match(/안녕하세요, 여러분|알아보겠습니다|알아볼까요|놓치지 마세요|완벽 정리|꿀팁|지금 바로|총정리|마무리하며|도움이 되셨/g) || []); if (cl.length) hard.push({ rule: "어디서나 보는 말", why: [...new Set(cl)].join(", ") + " — 뺀다" });
