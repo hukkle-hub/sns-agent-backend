@@ -2,6 +2,7 @@
    - 밖으로 올리지 않는다. 올리기는 사람이 앱에서 누른다.
    - 클라우드(Supabase)는 잠깐 두는 곳. PC가 가져간 뒤 14일이 지난 것만 치운다. PC가 안 가져간 것은 지우지 않는다. */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import crypto from "node:crypto"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
+import { installStudioStory } from "./studio-story.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), wait = ms => new Promise(r => setTimeout(r, ms));
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const VOICES = { Gacrux: "성숙하고 또렷한 여성(기본)", Kore: "단단하고 또렷한 여성", Aoede: "가볍고 산뜻한 여성", Leda: "어리고 밝은 여성", Sulafat: "따뜻한 여성", Charon: "차분한 남성", Puck: "밝은 남성", Algieba: "부드러운 남성" };
@@ -27,7 +28,8 @@ export function installStudioFinal(app, x){
   const RED = JSON.parse(fs.readFileSync(path.join(HERE, "studio-red.json"), "utf8"));   // 앱에 들어 있던 빨간 모자 조사 문서
   const topicOf = it => it.topic || (it.studio === "korean" ? x.find(it.key) : it.key === RED.key ? RED : null);
   const prepare = it => { if (it.studio === "korean" && topicOf(it)) it.video = { st: "wait", v: 1, tries: 0 }; if (it.studio === "dark" && topicOf(it)) it.article = { st: "wait", v: 1, tries: 0 }; };
-  const slim = q => { const r = Object.assign({}, q); delete r.hist; r.canUndo = !!(q.hist || []).length; if (r.studio === "korean" && !r.topic) r.topic = topicOf(q) || undefined; if (r.studio === "korean" && r.topic) r.caption = captionOf(r.topic); return r; };
+  const slim = q => { const r = Object.assign({}, q); delete r.hist; r.canUndo = !!(q.hist || []).length; if (r.studio === "korean" && !r.topic) r.topic = topicOf(q) || undefined; if (r.studio === "korean" && r.topic) r.caption = captionOf(r.topic); if (r.story) r.story = story.slim(r.story); return r; };
+  const story = installStudioStory(app, Object.assign({}, x, { topicOf, slim: q => slim(q) }));   // 동심파괴 영상(v348)
 
   async function voice(text, v, file){
     const key = "tts/" + crypto.createHash("sha1").update(v + "|" + text).digest("hex") + ".wav";
@@ -109,8 +111,8 @@ export function installStudioFinal(app, x){
   setTimeout(() => { for (const q of Q()){ for (const z of [q.video, q.article]) if (z && z.st === "making") z.st = "wait"; if (q.status !== "completed" && q.status !== "duplicate" && !q.video && !q.article) prepare(q); } kick(); }, (+x.bootMs || 45000) + 3000); setInterval(kick, 4 * 60000);
 
   const linkOf = async p => p ? await store.sign(p, 7 * 86400) : "";   // 링크는 7일 동안 열린다
-  const withPoster = async a => { const ps = a.map(q => q.video && q.video.poster).filter(Boolean), m = ps.length ? await store.signMany(ps, 7 * 86400).catch(() => ({})) : {}; return a.map(q => Object.assign(slim(q), q.video && m[q.video.poster] ? { posterUrl: m[q.video.poster] } : {})); };
-  app.get("/api/final/list", async (req, res) => res.json({ ok: true, items: await withPoster(Q().filter(q => q.status !== "duplicate" && (q.video || q.article)).slice(-80).reverse()), pc: getDB().pcHelper || null }));
+  const withPoster = async a => { const V = q => q.studio === "dark" ? q.story && q.story.video : q.video, ps = a.map(q => (V(q) || {}).poster).filter(Boolean), m = ps.length ? await store.signMany(ps, 7 * 86400).catch(() => ({})) : {}; return a.map(q => Object.assign(slim(q), V(q) && m[V(q).poster] ? { posterUrl: m[V(q).poster] } : {})); };
+  app.get("/api/final/list", async (req, res) => res.json({ ok: true, items: await withPoster(Q().filter(q => q.status !== "duplicate" && (q.video || q.article)).slice(-80).reverse()), pc: getDB().pcHelper || null, board: story.board() }));
   app.post("/api/final/link", async (req, res) => { try { const q = byId((req.body || {}).id); if (!q || !q.video || !q.video.path) {   // 클라우드에서 치운 옛 영상: PC에 잠깐 올려 달라고 부탁한다
     if (!q || !q.video || !q.video.onPc) return res.json({ ok: false }); q.want = Date.now(); saveDB(); const pc = getDB().pcHelper; return res.json({ ok: false, onPc: true, pcAlive: !!pc && Date.now() - pc.at < 5 * 60000 }); } res.json({ ok: true, video: await linkOf(q.video.path), poster: await linkOf(q.video.poster), v: q.video.v }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/final/revise", (req, res) => { const b = req.body || {}, q = byId(b.id), text = String(b.text || "").trim().slice(0, 800); if (!q || !text) return res.status(400).json({ ok: false, error: "고칠 내용을 적어 주세요" }); if (!hasAI()) return res.status(400).json({ ok: false, error: "AI 열쇠가 없어서 고칠 수 없어요" }); if (q.askNow) return res.json({ ok: false, error: "앞에 말한 것을 고치는 중이에요" }); say(q, "me", text); q.askNow = text; saveDB(); res.json({ ok: true, item: slim(q) }); kick(); });
@@ -118,20 +120,21 @@ export function installStudioFinal(app, x){
   app.post("/api/final/retry", (req, res) => { const q = byId((req.body || {}).id); if (!q) return res.json({ ok: false }); for (const z of [q.video, q.article]) if (z && z.st !== "done" && z.st !== "making") Object.assign(z, { st: "wait", tries: 0, next: 0, err: "" }); saveDB(); res.json({ ok: true, item: slim(q) }); kick(); });
   // PC 도우미: 아직 안 가져간 완성본 목록을 받고, 저장했다고 알려 준다
   app.post("/api/pc/list", async (req, res) => { try {
-    const b = req.body || {}; getDB().pcHelper = { at: Date.now(), name: str(b.name, 40), folder: str(b.folder, 160) }; saveDB(); const out = [];
+    const b = req.body || {}; getDB().pcHelper = Object.assign({}, getDB().pcHelper, { at: Date.now(), name: str(b.name, 40), folder: str(b.folder, 160) }); const make = story.pcMake(b); saveDB(); const out = [];
     for (const q of Q().filter(q => q.status !== "duplicate" && !q.askNow)){
       if (q.video && q.video.st === "done" && q.video.path && !(q.saved && q.saved.v === q.video.v)) out.push({ id: q.id, v: q.video.v, day: q.day, kind: "말맞춤", name: q.key, url: await linkOf(q.video.path), ext: "mp4", text: captionOf(topicOf(q)) });
       if (q.article && q.article.st === "done" && !(q.saved && q.saved.v === q.article.v)) out.push({ id: q.id, v: q.article.v, day: q.day, kind: "동심파괴", name: q.key, url: "", ext: "", text: q.article.title + "\r\n\r\n" + q.article.body.replace(/\r?\n/g, "\r\n") + "\r\n\r\n" + (q.article.tags || []).map(z => "#" + z).join(" ") + "\r\n\r\n참고한 자료\r\n" + (q.article.sources || []).join("\r\n") });
       if (out.length >= 20) break; }
     if (x.pcMore) out.push(...await x.pcMore().catch(() => []));
     const want = []; for (const q of Q().filter(q => q.want && q.video && q.video.onPc && q.saved).slice(0, 5)){ const p = "final/" + q.id + "_v" + q.saved.v + ".mp4"; want.push({ id: q.id, v: q.saved.v, put: await store.signPut(p) }); }
-    res.json({ ok: true, items: out, want, read: x.pcJobs && b.can === "read" ? x.pcJobs() : [] }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
+    want.push(...await story.pcWant().catch(() => []));
+    res.json({ ok: true, items: out, want, make, read: x.pcJobs && /read/.test(b.can || "") ? x.pcJobs() : [] }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/pc/read", async (req, res) => { try { res.json({ ok: !!(x.pcRead && await x.pcRead(req.body || {})) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/pc/saved", (req, res) => { const b = req.body || {}; if (x.pcMoreSaved && x.pcMoreSaved(String(b.id || ""))) return res.json({ ok: true }); const q = byId(b.id); if (!q) return res.json({ ok: false }); q.saved = { v: +b.v || 1, at: Date.now() }; saveDB(); res.json({ ok: true }); });
-  app.post("/api/pc/back", async (req, res) => { const b = req.body || {}, q = byId(b.id); if (!q || !q.want || !q.video || !q.saved) return res.json({ ok: false }); if (b.missing){ delete q.want; q.video.lost = true; saveDB(); return res.json({ ok: true }); }
+  app.post("/api/pc/back", async (req, res) => { const b = req.body || {}, sb = await story.pcBack(b); if (sb) return res.json(sb); const q = byId(b.id); if (!q || !q.want || !q.video || !q.saved) return res.json({ ok: false }); if (b.missing){ delete q.want; q.video.lost = true; saveDB(); return res.json({ ok: true }); }
     const p = "final/" + q.id + "_v" + q.saved.v + ".mp4"; if (!(await store.has(p))) return res.json({ ok: false }); q.video.path = p; delete q.video.onPc; delete q.video.lost; delete q.want; q.backAt = Date.now(); saveDB(); res.json({ ok: true }); });
   // 80개가 넘어 표로 옮겨진 옛 완성본도 날짜별로 보여준다
   app.get("/api/final/old", async (req, res) => { try { const rows = await x.oldItems(Math.max(0, +req.query.skip || 0)); res.json({ ok: true, items: await withPoster(rows.filter(q => q && (q.video || q.article))) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/final/pull", async (req, res) => { try { const id = String((req.body || {}).id || ""); if (!byId(id)){ const o = await x.oldItem(id); if (!o) return res.json({ ok: false }); getDB().studioQueue.unshift(o); saveDB(); } res.json({ ok: true }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
-  return { prepare, slim, kick };
+  return { prepare, slim, kick: () => { kick(); story.kick(); } };
 }

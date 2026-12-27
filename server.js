@@ -243,8 +243,10 @@ const DUTY = {
     { id:"duty.triage",   무엇:"실패한 일을 먼저 보고 고칠 것은 고친다",   every:0,  routine:null, 자체:true }
   ],
   scout:     [ { id:"duty.news",    무엇:"고흥 소식을 취재해 우리 글로 다시 쓴다", every:3, routine:"rt_news" } ],
-  creation:  [ { id:"duty.field",   무엇:"오늘의 밭을 남긴다",                  every:1, routine:"rt_field" } ],
-  strategy:  [ { id:"duty.product", 무엇:"상품 글을 쓴다",                      every:7, routine:"rt_product" } ],
+  creation:  [ { id:"duty.field",   무엇:"오늘의 밭을 남긴다",                  every:1, routine:"rt_field" },
+    { id:"duty.story",  무엇:"고른 훅으로 동심파괴 대본을 쓴다",     every:1, routine:null, 자체:true } ],
+  strategy:  [ { id:"duty.product", 무엇:"상품 글을 쓴다",                      every:7, routine:"rt_product" },
+    { id:"duty.hook",   무엇:"동심파괴 훅 세 개를 올린다",           every:1, routine:null, 자체:true } ],
   advisory:  [ { id:"duty.comment", 무엇:"댓글·문의 답변 초안을 만든다",         every:1, routine:"rt_comment" } ],
   analytics: [
     { id:"duty.daily",  무엇:"어제 성과를 세 줄로 보고한다",       every:1,  routine:"rt_report" },
@@ -253,7 +255,7 @@ const DUTY = {
     { id:"duty.cost",   무엇:"살림을 점검해 낭비를 찾는다",         every:8,  routine:"rt_cost" }
   ],
   // 아래 넷은 아직 채널이 열리지 않아 정기 몫이 없다. 비워 두되 비었다는 것을 드러낸다.
-  publishing:  [ { id:"duty.video",   무엇:"영상 기획",   every:0, routine:null, 대기:"유튜브를 열면 시작" } ],
+  publishing:  [ { id:"duty.video",   무엇:"승인된 동심파괴 대본을 PC에서 영상으로 만든다", every:1, routine:null, 자체:true } ],
   graphic:     [ { id:"duty.visual",  무엇:"썸네일·카드뉴스", every:0, routine:null, 대기:"유튜브를 열면 시작" } ],
   monetization:[ { id:"duty.concept", 무엇:"비주얼 방향",   every:0, routine:null, 대기:"카페 디자인 때 시작" } ],
   editing:     [ { id:"duty.build",   무엇:"스킨·페이지 구현", every:0, routine:null, 대기:"카페 디자인 때 시작" } ]
@@ -9301,7 +9303,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v347";
+const SERVER_VERSION = "v348";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -15403,7 +15405,8 @@ installTrend(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, has
 installStock(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 const paper = installPaper(app, { local: async h => { await goheung.wait(); return goheung.recent(h); }, getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 installStudioDaily(app, { pcJobs: () => goheung.pcJobs(), pcRead: b => goheung.pcRead(b), pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
-  ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null), bootMs: process.env.STUDIO_BOOT_MS });
+  ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null),
+  notify: (text, id) => kakaoNotify(text, APP_URL.replace(/index\.html.*$/, "") + "finals.html#" + encodeURIComponent(id || "")), bootMs: process.env.STUDIO_BOOT_MS });
 
 installVNextRoutes({
   app,
