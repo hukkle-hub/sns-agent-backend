@@ -8039,7 +8039,7 @@ async function geminiText(prompt, maxTok){
       try{
         const url = "https://generativelanguage.googleapis.com/v1beta/models/"+mdl+":generateContent";
         // 확장 사고는 출력 토큰을 많이 먹어 답변이 비거나 잘릴 수 있어 여유를 크게(3.x high=+6000, 2.5=+3000)
-        const headroom = thinkCfg ? (/gemini-3/.test(mdl) ? 6000 : 3000) : 0;
+        const headroom = thinkCfg ? (/gemini-3/.test(mdl) ? 14000 : 4000) : 0;
         const genCfg = { maxOutputTokens: want + headroom };
         if (thinkCfg && attempt===0) genCfg.thinkingConfig = thinkCfg;
         const r = await fetchTimeout(url, { method:"POST", headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
@@ -9304,7 +9304,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v359";
+const SERVER_VERSION = "v360";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)

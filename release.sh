@@ -1,0 +1,7 @@
+#!/bin/sh
+# 올리기: 검사가 모두 통과해야만 main 으로 간다.  sh release.sh "설명"
+set -e
+cd "$(dirname "$0")"
+for f in server.js studio-*.js; do node --check "$f"; done
+for t in story crew mind; do timeout 120 node test-$t.mjs > /tmp/t_$t.log 2>&1 || { tail -20 /tmp/t_$t.log; echo "막음: test-$t 실패"; exit 1; }; tail -1 /tmp/t_$t.log; done
+git add server.js studio-*.js test-*.mjs release.sh && git commit -qm "$1" && git push -q origin HEAD:story-video HEAD:main && git log --oneline -1
