@@ -46,7 +46,7 @@ export function installStudioMind(app, x){
   function seat(w){ const s = SEAT[w.who], L = lessonsFor(w.kind), P = M().pairs.filter(p => p.kind === w.kind).slice(-3);
     return "[오늘] " + (x.today ? x.today() : "") + "\n\n[내 자리]\n이루려는 것: " + s.goal + "\n좋은 결과란: " + s.good.join(" / ") + "\n\n[가게 기억 — 어기지 말라는 약속이다. 글에 옮겨 적을 내용이 아니다]\n" + x.memo() + (L.length ? "\n\n[지금까지 배운 것 — 사장님의 손질과 실제 결과에서 나왔다. 꼭 따른다]\n" + L.map(l => "- " + l.text).join("\n") : "") + (P.length ? "\n\n[사장님이 직접 고친 문장 — 이 말투와 판단을 배워라]\n" + P.map(p => "전: " + p.out + "\n후: " + p.in).join("\n") : ""); }
   const me = w => "너는 작은 농가의 팀원 " + WHO[w.who].name + "(" + WHO[w.who].job + ")다. 시키는 대로 받아 적는 사람이 아니라 스스로 알아보고 판단해서 결과를 내는 사람이다. ";
-  const evid = (w, n) => w.ev.map(e => "[자료 " + e.n + " · " + e.from + "] " + e.text.slice(0, e.from === "우리 유튜브 채널" ? 3600 : n || LIM.evid)).join("\n\n") || "(아직 없음)";
+  const evid = (w, n) => w.ev.map(e => "[자료 " + e.n + " · " + e.from + "] " + e.text.slice(0, /^우리 유튜브|^원전/.test(e.from) ? 3600 : n || LIM.evid)).join("\n\n") || "(아직 없음)";
   const want = w => "[맡은 것]\n" + w.goal + (w.why ? "\n[까닭] " + w.why : "") + (w.notes.length ? "\n[사장님이 하신 말]\n" + w.notes.map(n => "- " + n).join("\n") : "");
   async function think(w, sys, user, max){ w.calls++; for (let i = 0; i < 3; i++){ const t = await ask(me(w) + sys + JSON_ONLY, user + (i ? "\n\n앞선 답이 잘리거나 JSON 형식이 아니었다. 설명 없이 JSON만, 칸마다 더 짧게 다시 쓴다." : ""), max + i * 1500), j = parse(t, null); if (j && typeof j === "object") return j; console.warn("생각 답을 못 읽음(" + w.st + " " + (i + 1) + ", " + String(t).length + "자): " + str(t, 90) + " … " + str(t, 1e6).slice(-60)); w.calls++; } throw new Error("생각을 정리하지 못했어요"); }
 
@@ -60,21 +60,22 @@ export function installStudioMind(app, x){
     site: ["우리 홈페이지에 지금 적혀 있는 글", async w => add(w, "우리 홈페이지", await x.site())],
     news: ["최근 고흥 소식. arg 는 낱말(비워도 된다)", async (w, a) => { const L = (await x.news()).filter(i => !a || a.split(/\s+/).some(k => i.title.includes(k))).slice(0, 12); w.urls.push(...L.map(i => i.url)); return add(w, "고흥 소식" + (a ? " ‘" + a + "’" : ""), L.map(i => i.title + " (" + i.by + ") " + i.url).join("\n") || "맞는 소식이 없다"); }],
     web: ["인터넷 검색. arg 는 검색어. 결과마다 앞부분을 읽어 온다", async (w, a) => { if (!a) throw new Error("검색어가 없다"); const R = arr(await search(a)).filter(r => okUrl(r.url)).slice(0, 4); if (!R.length) return add(w, "검색 ‘" + a + "’", "결과를 얻지 못했다. 이 내용은 확인하지 못한 것으로 다룬다"); w.urls.push(...R.map(r => r.url)); w.web += "\n" + R.map(r => r.text).join("\n"); w.web = w.web.slice(-24000); return add(w, "검색 ‘" + a + "’", R.map(r => "● " + r.url + "\n" + long(r.text, 420)).join("\n"), R[0].url); }],
+    tale: ["동화의 원전 자료. 우리 취재팀이 원문과 대조해 둔 것이라 인터넷 검색보다 믿을 수 있다. arg 는 이야기 이름(예: 신데렐라)", async (w, a) => { const t = x.tale && a ? await x.tale(a) : null; if (!t) return add(w, "원전 자료 ‘" + a + "’", "이 이야기는 아직 조사해 둔 것이 없다"); w.web = (w.web + "\n" + t.text).slice(-24000); w.told = 1; return add(w, "원전 자료 ‘" + t.key + "’", t.text, t.url, 3600); }],
     read: ["찾은 페이지를 더 읽기. arg 는 자료에 나온 주소", async (w, a) => { if (!okUrl(a) || !w.urls.includes(a)) throw new Error("자료에 나온 주소만 읽을 수 있다"); const t = await page(a); w.web = (w.web + "\n" + t).slice(-24000); return add(w, "읽은 곳 " + new URL(a).hostname, t, a); }],
     works: ["우리 팀이 전에 만든 것과 그 결과", async w => add(w, "우리가 전에 만든 것", M().works.filter(z => z.id !== w.id && z.out).slice(-8).map(z => "- [" + z.kind + "] " + z.out.title + " → " + ({ used: "쓰심", drop: "안 쓰심" + (z.no ? "(" + z.no + ")" : ""), ready: "아직 보는 중" }[z.st] || z.st) + (z.score ? ", " + z.score : "")).join("\n") || "아직 없다")] };
   const toolList = () => Object.entries(TOOLS).map(([k, v]) => k + ": " + v[0]).join("\n");
-  const TOOLNAME = { channels: "우리 채널을 살펴봄", posts: "우리 글을 읽어 봄", site: "홈페이지를 읽어 봄", news: "고흥 소식을 찾아봄", web: "검색해 봄", read: "페이지를 읽어 봄", works: "전에 만든 것을 돌아봄" };
+  const TOOLNAME = { channels: "우리 채널을 살펴봄", posts: "우리 글을 읽어 봄", site: "홈페이지를 읽어 봄", news: "고흥 소식을 찾아봄", web: "검색해 봄", tale: "원전 자료를 읽어 봄", read: "페이지를 읽어 봄", works: "전에 만든 것을 돌아봄" };
 
   /* ───── 단계 ───── */
   const STEP = {
     async look(w){
       if (w.looks >= lim(w).look){ w.st = "choose"; return; }
       const j = await think(w, "지금은 만들기 전에 알아보는 때다. " + DATA + "맡은 것을 잘하려면 무엇을 알아야 하는지 따져 보고, 가장 큰 빈틈을 메울 도구 하나를 고른다. 이미 아는 것을 다시 찾지 않는다. 충분하면 멈춘다. 인터넷에도 없고 사장님만 아는 것(직접 겪은 일, 값, 파는지, 날짜)이 결과를 크게 가르면 ask 에 적는다. 없어도 만들 수 있으면 묻지 않는다. 가게 기억에 있는 것은 다시 묻지 않는다." + (SEAT[w.who].ask && !w.asked ? " " + SEAT[w.who].ask : ""),
-        seat(w) + "\n\n" + want(w) + "\n\n[지금까지 모은 자료]\n" + evid(w, 1100) + "\n\n[쓸 수 있는 도구]\n" + toolList() + "\n\n" + (lim(w).look - w.looks) + "번 더 찾을 수 있다." + (w.asked ? " 사장님께는 이미 여쭸으니 ask 는 비운다." : "") + (w.nudge && !w.did.some(d => d.startsWith("web|")) ? " 아직 바깥 자료를 하나도 보지 않았다. 우리 것만 보고 내린 판단은 짐작이다. 무엇을 확인하면 판단이 바뀔 수 있는지 정하고 web 으로 찾는다(이야기의 실제 원작 내용, 사람들이 궁금해하는 점 따위)." : "")
+        seat(w) + "\n\n" + want(w) + "\n\n[지금까지 모은 자료]\n" + evid(w, 1100) + "\n\n[쓸 수 있는 도구]\n" + toolList() + "\n\n" + (lim(w).look - w.looks) + "번 더 찾을 수 있다." + (w.asked ? " 사장님께는 이미 여쭸으니 ask 는 비운다." : "") + (w.nudge && !w.did.some(d => /^(web|tale)\|/.test(d)) ? " 아직 바깥 자료를 하나도 보지 않았다. 우리 것만 보고 내린 판단은 짐작이다. 무엇을 확인하면 판단이 바뀔 수 있는지 정하고 찾는다. 동화의 원작 내용은 tale, 그 밖의 것은 web 이다." : "")
         + '\n{"know":"지금까지 알게 된 핵심 한 문장, 해요체(없으면 빈칸)","gap":"아직 모르는 것 중 가장 중요한 것을 사장님께 말하듯 해요체로 짧게(예: 어떤 말투로 써 왔는지 모르겠어요)","tool":"도구 이름 또는 done","arg":"","ask":["사장님께 여쭐 것, 셋까지"]}', 1500);
       w.looks++; const t = String(j.tool || "").trim(), a = str(j.arg, 200), key = t + "|" + a;
       const q = w.asked ? [] : arr(j.ask).map(z => str(z, 120)).filter(z => z.length > 4).slice(0, 3); if (q.length) w.qs = q;
-      if ((!TOOLS[t] || w.did.includes(key)) && SEAT[w.who].out && !w.did.some(d => /^(web|read)\|/.test(d)) && !w.nudge){ w.nudge = 1; w.looks--; return; }   // 우리 것만 보고 판단을 끝내려 하면 한 번 붙잡는다
+      if ((!TOOLS[t] || w.did.includes(key)) && SEAT[w.who].out && !w.did.some(d => /^(web|read|tale)\|/.test(d)) && !w.nudge){ w.nudge = 1; w.looks--; return; }   // 우리 것만 보고 판단을 끝내려 하면 한 번 붙잡는다
       if (!TOOLS[t] || w.did.includes(key)){ if (w.looks === 1 && !w.ev.length){ await TOOLS.works[1](w); } if (w.qs && w.qs.length && !w.asked){ trail(w, "ask", w.who, "사장님만 아시는 게 있어서 " + ["한", "두", "세"][w.qs.length - 1] + " 가지 여쭸어요"); w.asked = now(); w.st = "ask"; return; } trail(w, "think", w.who, str(j.know, 200) || "이만하면 됐어요. 방향을 잡아 볼게요"); w.st = "choose"; return; }
       w.did.push(key); try { const e = await TOOLS[t][1](w, a); trail(w, "look", w.who, (str(j.gap, 150) || "더 알아볼 것이 있어요") + " → " + TOOLNAME[t] + (a && t !== "read" ? " ‘" + str(a, 40) + "’" : ""), e.url || undefined); } catch (e) { add(w, TOOLNAME[t], "못 했다: " + str(e.message || e, 120)); trail(w, "look", w.who, TOOLNAME[t].replace(/[가-힣]+$/, "") + "해 보려 했지만 못 했어요 (" + str(e.message || e, 80) + ")"); }
     },

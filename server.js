@@ -27,7 +27,7 @@ import cors from "cors";
 import fs from "fs";
 import path from "path";
 import { installVNextRoutes } from "./vnext-core.js";
-import { installStudioDaily, DP_LIST } from "./studio-daily.js";
+import { installStudioDaily, DP_LIST, readSources } from "./studio-daily.js";
 import { installStudioCrew } from "./studio-crew.js";
 import { installPaper } from "./paper.js";
 import { installGoheung } from "./goheung.js";
@@ -9304,7 +9304,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v358";
+const SERVER_VERSION = "v359";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -15410,15 +15410,21 @@ const paper = installPaper(app, { local: async h => { await goheung.wait(); retu
 const studio = installStudioDaily(app, { morning: true, pcJobs: () => goheung.pcJobs(), pcRead: b => goheung.pcRead(b), pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null),
   notify: (text, id) => kakaoNotify(text, APP_URL.replace(/index\.html.*$/, "") + "finals.html#" + encodeURIComponent(id || "")), bootMs: process.env.STUDIO_BOOT_MS });
-/* 작업실이 쓰는 검색: 무료 검색으로 찾아 본문을 직접 읽고, 막히면 구글 검색(출처가 있을 때만)으로 간다. 출처 없는 답은 버린다 */
+/* 작업실이 쓰는 검색(v359). 이 서버에서는 덕덕고가 막히고 구글 검색은 출처를 안 줄 때가 많았다. 그래서 한 곳에 기대지 않는다.
+   위키백과(한국어) + 빙 RSS 를 함께 보고, 모자라면 덕덕고, 그래도 없으면 구글 검색(출처가 있을 때만). 출처 없는 답은 버린다 */
+const mindGet = async (u, ms=12000) => { const c=new AbortController(), t=setTimeout(()=>c.abort(), ms); try{ const r=await fetch(u, { signal:c.signal, headers:{ "User-Agent":"minanfarm-team-agent/1.0 (+https://minanfarm.com)", "Accept-Language":"ko" } }); return r.ok ? await r.text() : ""; }catch(_){ return ""; }finally{ clearTimeout(t); } };
 async function mindSearch(q){
-  const urls = await freeSearchUrls(q, 6), out = [];
-  await Promise.all(urls.slice(0,4).map(async u=>{ try{ const t = await fetchPageText(u); if(t && t.length>200) out.push({ url:u, text:String(t).replace(/\s+/g," ").slice(0,4000) }); }catch(_){} }));
-  if(out.length || !geminiKey()) return out;
-  const g = await geminiSearch(q+"\n\n한국어로, 확인된 사실만 짧게 정리하라.", 900); const src = (g&&g.sources)||[];
-  return src.length ? src.slice(0,4).map((s,i)=>({ url:s.uri, text:i ? s.title : String(g.text||"").slice(0,4000) })) : [];
+  const out = [], n = {}, W = "https://ko.wikipedia.org/w/api.php?format=json&", flat = t => String(t||"").replace(/\s+/g," ").trim();
+  const wiki = (async()=>{ try{ const L = ((JSON.parse(await mindGet(W+"action=query&list=search&srlimit=2&srsearch="+encodeURIComponent(q))).query||{}).search||[]).map(x=>x.title); if(!L.length) return;
+    const P = Object.values((JSON.parse(await mindGet(W+"action=query&prop=extracts&explaintext=1&exlimit=max&exintro="+(L.length>1?1:"")+"&redirects=1&titles="+encodeURIComponent(L.join("|")))).query||{}).pages||{}); for(const p of P) if(flat(p.extract).length>120) out.push({ url:"https://ko.wikipedia.org/wiki/"+encodeURIComponent(p.title.replace(/ /g,"_")), text:"[위키백과 "+p.title+"] "+flat(p.extract).slice(0,4000) }); n.wiki=out.length; }catch(_){} })();
+  const bing = (async()=>{ const x = await mindGet("https://www.bing.com/search?format=rss&setlang=ko&cc=KR&q="+encodeURIComponent(q)); const L = x.split("<item>").slice(1,6).map(e=>{ const g = t=>{ const m=e.match(new RegExp("<"+t+">([\\s\\S]*?)</"+t+">")); return m ? flat(m[1].replace(/<!\[CDATA\[|\]\]>/g,"").replace(/&lt;[^&]*&gt;|<[^>]+>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'")) : ""; }; return { url:g("link"), title:g("title"), sum:g("description") }; }).filter(z=>/^https?:/.test(z.url)); n.bing=L.length;
+    await Promise.all(L.slice(0,3).map(async z=>{ let t=""; try{ t=flat(await fetchPageText(z.url)); }catch(_){} out.push({ url:z.url, text:"["+z.title+"] "+(t.length>300 ? t.slice(0,3500) : z.sum) }); })); })();
+  await Promise.all([wiki, bing]);
+  if(out.length<2){ const urls = await freeSearchUrls(q, 5); n.duck=urls.length; await Promise.all(urls.slice(0,3).map(async u=>{ try{ const t=flat(await fetchPageText(u)); if(t.length>200) out.push({ url:u, text:t.slice(0,3500) }); }catch(_){} })); }
+  if(!out.length && geminiKey()){ try{ const g = await geminiSearch(q+"\n\n한국어로, 확인된 사실만 짧게 정리하라.", 900), src=(g&&g.sources)||[]; n.google=src.length; src.slice(0,4).forEach((s,i)=>out.push({ url:s.uri, text:i ? s.title : String(g.text||"").slice(0,4000) })); }catch(e){ n.google=String(e.message||e).slice(0,60); } }
+  console.log("작업실 검색 ‘"+q.slice(0,40)+"’ "+JSON.stringify(n)+" → "+out.length+"건"); return out;
 }
-installStudioCrew(app, { search: mindSearch, page: async u => String(await fetchPageText(u)||"").replace(/\s+/g," ").slice(0,6000), mayAuto: () => geminiAutoAllowed(),
+installStudioCrew(app, { sources: t => readSources(t), search: mindSearch, page: async u => String(await fetchPageText(u)||"").replace(/\s+/g," ").slice(0,6000), mayAuto: () => geminiAutoAllowed(),
   judge: (sys, user, max) => process.env.ANTHROPIC_API_KEY && geminiKey() ? geminiText(sys+"\n\n"+user, max) : anthropic(sys, user, max),   // 만든 AI가 제 글을 채점하면 편든다
   getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), story: studio.story, goheung, darkList: DP_LIST, env: process.env,
   flow: { scan: () => flowScan(false), list: () => DB.flows || [], channels: FLOW_CH, polish: flowPolish }, notify: text => kakaoNotify(text, APP_URL.replace(/index\.html.*$/, "") + "crew.html"), bootMs: process.env.STUDIO_BOOT_MS });
