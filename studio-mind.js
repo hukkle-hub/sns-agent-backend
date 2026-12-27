@@ -12,11 +12,11 @@ const arr = v => Array.isArray(v) ? v : [], str = (v, n) => String(v == null ? "
 export const LIM = { look: 6, fix: 2, evid: 1800, works: 24, lessons: 60, pairs: 12, day: 3 };
 /* 자리: 무엇을 이루려는 사람인가, 무엇을 좋은 결과로 보는가, 누가 봐 주는가, 무엇을 만드는가 */
 export const SEAT = {
-  publishing: { goal: "본 사람이 끝까지 보고 다음 편도 찾는 채널", good: ["첫 2초에 볼 까닭이 있다", "우리 채널의 실제 조회수에 기댄 판단이다", "제목이 내용보다 부풀지 않는다"], by: "strategy", kind: "유튜브", make: "영상 기획. 제목안 셋(고른 것부터), 첫 장면, 이야기 차례, 왜 이 영상인지" },
+  publishing: { out: true, goal: "본 사람이 끝까지 보고 다음 편도 찾는 채널", good: ["첫 2초에 볼 까닭이 있다", "우리 채널의 실제 조회수에 기댄 판단이다", "제목이 내용보다 부풀지 않는다"], by: "strategy", kind: "유튜브", make: "영상 기획. 제목안 셋(고른 것부터), 첫 장면, 이야기 차례, 왜 이 영상인지" },
   analytics: { goal: "처음 온 사람이 여기가 어디의 무슨 곳인지 알고 더 둘러보는 홈페이지", good: ["첫 문장만 읽어도 무슨 곳인지 안다", "사장님이 그대로 붙여 넣을 수 있다", "작은 농가의 말투다"], by: "advisory", kind: "홈페이지", short: true, make: "홈페이지에 그대로 붙여 넣을 글만. 넣는 자리나 방법 설명은 note 에만 쓴다" },
-  creation: { goal: "고흥에 사는 사람만 쓸 수 있어서 다시 찾아오게 되는 블로그", good: ["다른 블로그에 없는 고흥의 구체적인 것이 있다", "첫 문단에서 읽을 까닭이 생긴다", "읽고 나면 하나는 알거나 해 볼 수 있다"], by: "scout", kind: "블로그", ask: "블로그의 반은 우리 이야기다. 찾은 자료만으로는 누구나 쓸 수 있는 글이 된다. 글감이 잡히면 done 하기 전에, 그 글감에 대해 우리 집이나 이웃에서 실제로 어떤지 한두 가지를 꼭 여쭌다. 한마디로 답할 수 있게 구체적으로 묻는다.", make: "티스토리에 올릴 글(700~1200자)과 제목. 사진이 들어갈 자리는 [사진: 무엇]으로" },
-  strategy: { goal: "스크롤을 멈추게 하되 속이지 않는 첫 문장", good: ["첫 줄이 구체적이다", "채널마다 말하는 방식이 다르다", "광고처럼 들리지 않는다"], by: "publishing", kind: "SNS", short: true, make: "인스타그램, 스레드, 카카오톡 글을 채널마다 따로" },
-  scout: { goal: "사장님이 모르고 지나칠 뻔한 것을 찾아 바로 판단할 수 있게 하는 취재", good: ["출처가 있다", "확인된 것과 아닌 것이 갈라져 있다", "그래서 우리에게 무엇인지 말한다"], by: "creation", kind: "취재", make: "취재 보고. 알아낸 것, 확인 못 한 것, 우리에게 뜻하는 것, 할 만한 일" },
+  creation: { out: true, goal: "고흥에 사는 사람만 쓸 수 있어서 다시 찾아오게 되는 블로그", good: ["다른 블로그에 없는 고흥의 구체적인 것이 있다", "첫 문단에서 읽을 까닭이 생긴다", "읽고 나면 하나는 알거나 해 볼 수 있다"], by: "scout", kind: "블로그", ask: "블로그의 반은 우리 이야기다. 찾은 자료만으로는 누구나 쓸 수 있는 글이 된다. 글감이 잡히면 done 하기 전에, 그 글감에 대해 우리 집이나 이웃에서 실제로 어떤지 한두 가지를 꼭 여쭌다. 한마디로 답할 수 있게 구체적으로 묻는다.", make: "티스토리에 올릴 글(700~1200자)과 제목. 사진이 들어갈 자리는 [사진: 무엇]으로" },
+  strategy: { out: true, goal: "스크롤을 멈추게 하되 속이지 않는 첫 문장", good: ["첫 줄이 구체적이다", "채널마다 말하는 방식이 다르다", "광고처럼 들리지 않는다"], by: "publishing", kind: "SNS", short: true, make: "인스타그램, 스레드, 카카오톡 글을 채널마다 따로" },
+  scout: { out: true, goal: "사장님이 모르고 지나칠 뻔한 것을 찾아 바로 판단할 수 있게 하는 취재", good: ["출처가 있다", "확인된 것과 아닌 것이 갈라져 있다", "그래서 우리에게 무엇인지 말한다"], by: "creation", kind: "취재", make: "취재 보고. 알아낸 것, 확인 못 한 것, 우리에게 뜻하는 것, 할 만한 일" },
   advisory: { goal: "말 건 사람이 다시 말 걸고 싶어지는 답", good: ["묻는 것에 먼저 답한다", "모르는 것을 아는 척하지 않는다", "사람이 쓴 것 같다"], by: "creation", kind: "답글", short: true, make: "답글이나 안내 글" },
   monetization: { goal: "글을 읽지 않아도 무슨 이야기인지 보이는 그림", good: ["한 장면에 한 가지", "고흥에 실제로 있는 곳이다", "글자를 그림에 넣지 않는다"], by: "publishing", kind: "그림", make: "장면 구상. 무엇이 보이는지, 빛, 구도, 피할 것" },
   editing: { goal: "작은 화면에서도 한눈에 읽히는 썸네일", good: ["글자 열두 자 안", "제목을 되풀이하지 않는다", "거짓 기대를 주지 않는다"], by: "strategy", kind: "썸네일", short: true, make: "썸네일 안 둘. 글자, 그림, 놓는 자리" },
@@ -46,14 +46,16 @@ export function installStudioMind(app, x){
   function seat(w){ const s = SEAT[w.who], L = lessonsFor(w.kind), P = M().pairs.filter(p => p.kind === w.kind).slice(-3);
     return "[내 자리]\n이루려는 것: " + s.goal + "\n좋은 결과란: " + s.good.join(" / ") + "\n\n[가게 기억 — 어기지 말라는 약속이다. 글에 옮겨 적을 내용이 아니다]\n" + x.memo() + (L.length ? "\n\n[지금까지 배운 것 — 사장님의 손질과 실제 결과에서 나왔다. 꼭 따른다]\n" + L.map(l => "- " + l.text).join("\n") : "") + (P.length ? "\n\n[사장님이 직접 고친 문장 — 이 말투와 판단을 배워라]\n" + P.map(p => "전: " + p.out + "\n후: " + p.in).join("\n") : ""); }
   const me = w => "너는 작은 농가의 팀원 " + WHO[w.who].name + "(" + WHO[w.who].job + ")다. 시키는 대로 받아 적는 사람이 아니라 스스로 알아보고 판단해서 결과를 내는 사람이다. ";
-  const evid = (w, n) => w.ev.map(e => "[자료 " + e.n + " · " + e.from + "] " + e.text.slice(0, n || LIM.evid)).join("\n\n") || "(아직 없음)";
+  const evid = (w, n) => w.ev.map(e => "[자료 " + e.n + " · " + e.from + "] " + e.text.slice(0, e.from === "우리 유튜브 채널" ? 3600 : n || LIM.evid)).join("\n\n") || "(아직 없음)";
   const want = w => "[맡은 것]\n" + w.goal + (w.why ? "\n[까닭] " + w.why : "") + (w.notes.length ? "\n[사장님이 하신 말]\n" + w.notes.map(n => "- " + n).join("\n") : "");
   async function think(w, sys, user, max){ w.calls++; for (let i = 0; i < 2; i++){ const j = parse(await ask(me(w) + sys + JSON_ONLY, user + (i ? "\n\n앞선 답이 JSON 형식이 아니었다. 설명 없이 JSON만 다시 쓴다." : ""), max), null); if (j && typeof j === "object") return j; w.calls++; } throw new Error("생각을 정리하지 못했어요"); }
 
+  async function review(w, sys, user, max){ for (let i = 0; i < 3; i++){ w.calls++; try { const t = await judge(sys + JSON_ONLY, user + (i ? "\n\n앞선 답을 읽을 수 없었다. 큰따옴표는 값 안에 쓰지 말고 JSON만 짧게 다시 쓴다." : ""), max), j = parse(t, null); if (j && typeof j === "object" && !Array.isArray(j)) return j; console.warn("검토 답을 못 읽음(" + (i + 1) + "):", str(t, 160)); } catch (e) { console.warn("검토:", String(e.message || e)); } } return null; }
+
   /* ───── 도구 ───── */
-  const add = (w, from, text, url) => { const e = { n: w.ev.length + 1, from: str(from, 80), text: long(text, LIM.evid), url: url || "" }; w.ev.push(e); return e; };
+  const add = (w, from, text, url, max) => { const e = { n: w.ev.length + 1, from: str(from, 80), text: long(text, max || LIM.evid), url: url || "" }; w.ev.push(e); return e; };
   const TOOLS = {
-    channels: ["우리 유튜브 채널들의 영상별 조회수·좋아요·올린 날", async w => add(w, "우리 유튜브 채널", x.channels())],
+    channels: ["우리 유튜브 채널들의 영상별 조회수·좋아요·올린 날", async w => add(w, "우리 유튜브 채널", x.channels(), "", 3600)],
     posts: ["우리 블로그에 올린 글. arg 를 비우면 목록, 글 제목을 넣으면 그 글의 본문(말투를 익힐 때)", async (w, a) => { const L = x.posts(), hit = a && L.find(p => p.title.includes(a) || a.includes(p.title)); return add(w, hit ? "우리 글 ‘" + hit.title + "’" : "우리 블로그 목록", hit ? hit.text : L.map(p => p.title + " (" + p.day + ")").join("\n") || "아직 올린 글이 없다"); }],
     site: ["우리 홈페이지에 지금 적혀 있는 글", async w => add(w, "우리 홈페이지", await x.site())],
     news: ["최근 고흥 소식. arg 는 낱말(비워도 된다)", async (w, a) => { const L = (await x.news()).filter(i => !a || a.split(/\s+/).some(k => i.title.includes(k))).slice(0, 12); w.urls.push(...L.map(i => i.url)); return add(w, "고흥 소식" + (a ? " ‘" + a + "’" : ""), L.map(i => i.title + " (" + i.by + ") " + i.url).join("\n") || "맞는 소식이 없다"); }],
@@ -68,18 +70,20 @@ export function installStudioMind(app, x){
     async look(w){
       if (w.looks >= lim(w).look){ w.st = "choose"; return; }
       const j = await think(w, "지금은 만들기 전에 알아보는 때다. " + DATA + "맡은 것을 잘하려면 무엇을 알아야 하는지 따져 보고, 가장 큰 빈틈을 메울 도구 하나를 고른다. 이미 아는 것을 다시 찾지 않는다. 충분하면 멈춘다. 인터넷에도 없고 사장님만 아는 것(직접 겪은 일, 값, 파는지, 날짜)이 결과를 크게 가르면 ask 에 적는다. 없어도 만들 수 있으면 묻지 않는다. 가게 기억에 있는 것은 다시 묻지 않는다." + (SEAT[w.who].ask && !w.asked ? " " + SEAT[w.who].ask : ""),
-        seat(w) + "\n\n" + want(w) + "\n\n[지금까지 모은 자료]\n" + evid(w, 1100) + "\n\n[쓸 수 있는 도구]\n" + toolList() + "\n\n" + (lim(w).look - w.looks) + "번 더 찾을 수 있다." + (w.asked ? " 사장님께는 이미 여쭸으니 ask 는 비운다." : "")
+        seat(w) + "\n\n" + want(w) + "\n\n[지금까지 모은 자료]\n" + evid(w, 1100) + "\n\n[쓸 수 있는 도구]\n" + toolList() + "\n\n" + (lim(w).look - w.looks) + "번 더 찾을 수 있다." + (w.asked ? " 사장님께는 이미 여쭸으니 ask 는 비운다." : "") + (w.nudge && !w.did.some(d => d.startsWith("web|")) ? " 아직 바깥 자료를 하나도 보지 않았다. 우리 것만 보고 내린 판단은 짐작이다. 무엇을 확인하면 판단이 바뀔 수 있는지 정하고 web 으로 찾는다(이야기의 실제 원작 내용, 사람들이 궁금해하는 점 따위)." : "")
         + '\n{"know":"지금까지 알게 된 핵심 한 문장, 해요체(없으면 빈칸)","gap":"아직 모르는 것 중 가장 중요한 것을 사장님께 말하듯 해요체로 짧게(예: 어떤 말투로 써 왔는지 모르겠어요)","tool":"도구 이름 또는 done","arg":"","ask":["사장님께 여쭐 것, 셋까지"]}', 700);
       w.looks++; const t = String(j.tool || "").trim(), a = str(j.arg, 200), key = t + "|" + a;
       const q = w.asked ? [] : arr(j.ask).map(z => str(z, 120)).filter(z => z.length > 4).slice(0, 3); if (q.length) w.qs = q;
+      if ((!TOOLS[t] || w.did.includes(key)) && SEAT[w.who].out && !w.did.some(d => /^(web|read)\|/.test(d)) && !w.nudge){ w.nudge = 1; w.looks--; return; }   // 우리 것만 보고 판단을 끝내려 하면 한 번 붙잡는다
       if (!TOOLS[t] || w.did.includes(key)){ if (w.looks === 1 && !w.ev.length){ await TOOLS.works[1](w); } if (w.qs && w.qs.length && !w.asked){ trail(w, "ask", w.who, "사장님만 아시는 게 있어서 " + ["한", "두", "세"][w.qs.length - 1] + " 가지 여쭸어요"); w.asked = now(); w.st = "ask"; return; } trail(w, "think", w.who, str(j.know, 200) || "이만하면 됐어요. 방향을 잡아 볼게요"); w.st = "choose"; return; }
       w.did.push(key); try { const e = await TOOLS[t][1](w, a); trail(w, "look", w.who, (str(j.gap, 150) || "더 알아볼 것이 있어요") + " → " + TOOLNAME[t] + (a && t !== "read" ? " ‘" + str(a, 40) + "’" : ""), e.url || undefined); } catch (e) { add(w, TOOLNAME[t], "못 했다: " + str(e.message || e, 120)); trail(w, "look", w.who, TOOLNAME[t].replace(/[가-힣]+$/, "") + "해 보려 했지만 못 했어요 (" + str(e.message || e, 80) + ")"); }
     },
     async choose(w){
-      const j = await think(w, "이제 방향을 고른다. " + DATA + "방향을 떠올리기 전에 맡은 것만 보고 기준 넷부터 세운다. 기준은 읽는 사람이 예·아니오로 가릴 수 있어야 하고, 어느 방향을 골라도 똑같이 댈 수 있어야 한다(고르고 싶은 방향에 맞춘 기준은 기준이 아니다). 그다음 서로 정말 다른 방향 셋을 놓고 좋은 점과 걸리는 점을 솔직하게 견준다. 누구나 떠올릴 첫 생각은 셋 중 하나까지만. 자료에 기대어 하나를 고른다. 자료로 보아 지금 만들지 않는 편이 낫다면 pick 을 0 으로 하고 까닭을 적는다.",
-        seat(w) + "\n\n" + want(w) + "\n\n[모은 자료]\n" + evid(w) + '\n\n{"rules":["기준 넷"],"ways":[{"idea":"한 문장","good":"","bad":"","ev":[기댄 자료 번호]}],"pick":1,"why":"왜 이것인지, 다른 둘은 왜 아닌지 두세 문장","instead":"pick 이 0 이면 대신 할 만한 것 한 문장"}', 1600);
+      if (!w.rules){ const g = await think(w, "결과를 만들기 전에, 무엇이 잘된 결과인지부터 정한다. 아직 어떤 방향도 정해지지 않았다. 읽거나 볼 사람의 눈으로 넷을 세운다. 각각 결과물만 보고 예·아니오로 가릴 수 있어야 한다. 만드는 쪽의 편의(이미 써 둔 것이 있는지, 빨리 되는지)는 기준이 아니다.", seat(w) + "\n\n" + want(w) + "\n\n[만들 것] " + SEAT[w.who].make + '\n{"rules":["기준 넷"]}', 500); w.rules = arr(g.rules).map(z => str(z, 120)).filter(z => z.length > 4).slice(0, 4); if (w.rules.length < 2) throw new Error("기준을 세우지 못했어요"); saveDB(); }
+      const j = await think(w, "이제 방향을 고른다. " + DATA + "서로 정말 다른 방향 셋을 놓고 좋은 점과 걸리는 점을 솔직하게 견준다. 본 것과 짐작을 가른다. 영상 몇 편 차이로 까닭을 단정하지 않고 ‘~일 수 있다’로 말한다. 누구나 떠올릴 첫 생각은 셋 중 하나까지만. 자료에 기대어 하나를 고른다. 자료로 보아 지금 만들지 않는 편이 낫다면 pick 을 0 으로 하고 까닭을 적는다.",
+        seat(w) + "\n\n" + want(w) + "\n\n[모은 자료]\n" + evid(w) + "\n\n[기준]\n" + w.rules.map(z => "- " + z).join("\n") + '\n\n{"ways":[{"idea":"한 문장","good":"","bad":"","ev":[기댄 자료 번호]}],"pick":1,"why":"왜 이것인지, 다른 둘은 왜 아닌지 두세 문장","instead":"pick 이 0 이면 대신 할 만한 것 한 문장"}', 1600);
       w.ways = arr(j.ways).slice(0, 3).map(z => ({ idea: str(z.idea, 160), good: str(z.good, 160), bad: str(z.bad, 160), ev: arr(z.ev).map(Number).filter(n => w.ev[n - 1]) })).filter(z => z.idea); if (w.ways.length < 2) throw new Error("견줄 방향을 세우지 못했어요");
-      w.pick = Math.max(0, Math.min(w.ways.length, +j.pick || 0)); w.why2 = str(j.why, 400); w.rules = arr(j.rules).map(z => str(z, 120)).filter(Boolean).slice(0, 5);
+      w.pick = Math.max(0, Math.min(w.ways.length, +j.pick || 0)); w.why2 = str(j.why, 400);
       if (!w.pick && !w.push){ w.instead = str(j.instead, 200); trail(w, "choose", w.who, "지금은 안 만드는 게 낫겠어요. " + w.why2); w.st = "no"; w.endAt = now(); return; }
       if (!w.pick) w.pick = 1; trail(w, "choose", w.who, "‘" + w.ways[w.pick - 1].idea + "’ 쪽으로 골랐어요. " + w.why2); w.st = "make";
     },
@@ -87,7 +91,7 @@ export function installStudioMind(app, x){
       // 짧은 글은 말로 견주어서는 모른다. 방향마다 다 써 놓고, 누가 어느 방향을 밀었는지 모르는 동료가 고른다
       const s = SEAT[w.who], j = await think(w, RULES + "방향마다 하나씩, 정말로 내놓을 수 있게 끝까지 쓴다. 마음에 둔 것만 잘 쓰지 않는다.", seat(w) + "\n\n" + want(w) + "\n\n[방향]\n" + w.ways.map((z, i) => (i + 1) + ". " + z.idea).join("\n") + "\n\n[지킬 기준]\n" + w.rules.map(r => "- " + r).join("\n") + "\n\n[모은 자료]\n" + evid(w) + "\n\n[만들 것] " + s.make + '\n{"outs":[{"title":"","body":""}],"note":"사장님이 알아야 할 것 한 문장(없으면 빈칸)"}', 3200);
       const O = arr(j.outs).slice(0, 3).map(o => ({ title: str(o.title, 120), body: long(o.body, 3000) })).filter(o => o.body.length > 15); if (!O.length) throw new Error("결과물이 제대로 나오지 않았어요"); w.note = str(j.note, 240); const own = Math.min(w.pick, O.length) - 1;
-      let v = null; w.calls++; try { v = parse(await judge("너는 동료 " + WHO[s.by].name + "다. 처음 보는 사람의 눈으로 안을 견주어 하나를 고른다. 안전하지만 어디에나 맞는 말보다, 약속을 지키면서 구체적인 쪽이 낫다." + JSON_ONLY, "[이루려는 것] " + w.goal + "\n\n[기준]\n" + w.rules.concat(s.good).map(z => "- " + z).join("\n") + "\n\n[가게 약속]\n" + x.memo() + "\n\n" + O.map((o, i) => "[안 " + (i + 1) + "]\n" + o.title + "\n" + o.body).join("\n\n") + '\n\n{"best":번호,"why":"한 문장","take":"고르지 않은 안에서 가져오면 더 좋아질 것 한 문장(없으면 빈칸)"}', 500), null); } catch (e) { console.warn("견주기:", String(e.message || e)); }
+      let v = await review(w, "너는 동료 " + WHO[s.by].name + "다. 처음 보는 사람의 눈으로 안을 견주어 하나를 고른다. 안전하지만 어디에나 맞는 말보다, 약속을 지키면서 구체적인 쪽이 낫다.", "[이루려는 것] " + w.goal + "\n\n[기준]\n" + w.rules.concat(s.good).map(z => "- " + z).join("\n") + "\n\n[가게 약속]\n" + x.memo() + "\n\n" + O.map((o, i) => "[안 " + (i + 1) + "]\n" + o.title + "\n" + o.body).join("\n\n") + '\n\n{"best":번호,"why":"한 문장","take":"고르지 않은 안에서 가져오면 더 좋아질 것 한 문장(없으면 빈칸)"}', 900);
       const b = v && O[+v.best - 1] ? +v.best - 1 : own; w.out = O[b]; w.alts = O.filter((o, i) => i !== b); if (b !== own){ w.pick = b + 1; w.why2 = WHO[s.by].name + "이 다 써 놓은 것을 견주어 이쪽을 골랐어요. " + str(v.why, 240); } trail(w, "pick", s.by, "세 안을 나란히 보고 ‘" + w.out.title + "’ 쪽을 골랐어요. " + str(v && v.why, 160)); w.st = "check";
       const take = str(v && v.take, 200); if (take.length > 6){ await write(w, "[지금 글]\n제목: " + w.out.title + "\n" + w.out.body + "\n\n[동료가 다른 안에서 가져오자고 한 것]\n" + take + "\n\n맞는 말이면 살리고, 글자 수 같은 기준을 어기게 되면 하지 않는다."); } },
     async check(w){
@@ -95,12 +99,12 @@ export function installStudioMind(app, x){
       const bad = madeUp(all, src); if (bad.length) hard.push({ rule: "자료에 없는 숫자", why: bad.slice(0, 6).join(", ") + " — 자료 어디에도 없다. 빼거나 빈칸으로 둔다" });
       const cp = copied(all, w.web); if (cp.length) hard.push({ rule: "베낀 문장", why: "웹 글과 그대로 겹친다: “" + cp[0] + "…” — 우리 말로 새로 쓴다" });
       const cl = (all.match(/안녕하세요, 여러분|알아보겠습니다|알아볼까요|놓치지 마세요|완벽 정리|꿀팁|지금 바로|총정리|마무리하며|도움이 되셨/g) || []); if (cl.length) hard.push({ rule: "어디서나 보는 말", why: [...new Set(cl)].join(", ") + " — 뺀다" });
-      let j = null; w.calls++; try { j = parse(await judge("너는 동료 " + WHO[r].name + "(" + WHO[r].job + ")다. 만든 사람 편을 들지 않고 처음 보는 사람의 눈으로 읽는다. " + DATA + "기준마다 지켰는지 가리고, 지키지 못했으면 그 구절을 그대로 옮겨 적고 어떻게 고칠지 말한다. 겪지 않은 일을 겪은 것처럼 쓴 곳, 자료에 없는 사실도 찾는다. [사장님이 적어 주세요: …] 와 [사진: …] 은 일부러 둔 빈칸이니 흠이 아니다. 기준을 다 지켰어도 이루려는 것에 비추어 밋밋하거나 어디에나 맞는 말이면 n 을 0 으로 해서 짚는다. 버린 방향에 더 나은 것이 있으면 그것도 짚는다. 칭찬으로 때우지 않되, 없는 흠을 만들지도 않는다." + JSON_ONLY,
-        "[이루려는 것] " + w.goal + "\n\n[기준]\n" + w.rules.concat(SEAT[w.who].good).map((z, i) => (i + 1) + ". " + z).join("\n") + "\n\n[가게 약속]\n" + x.memo() + "\n\n[버린 방향]\n" + w.ways.filter((z, i) => i + 1 !== w.pick).map(z => "- " + z.idea).join("\n") + "\n\n[모은 자료]\n" + evid(w, 900) + "\n\n[만든 것]\n" + all + '\n\n{"fails":[{"n":기준 번호(사실·밋밋함이면 0),"quote":"걸리는 구절","fix":"어떻게 고칠지"}],"best":"가장 살아 있는 부분 한 구절","score":1~10}', 1300), null); } catch (e) { console.warn("검토:", String(e.message || e)); }
+      let j = await review(w, "너는 동료 " + WHO[r].name + "(" + WHO[r].job + ")다. 만든 사람 편을 들지 않고 처음 보는 사람의 눈으로 읽는다. " + DATA + "기준마다 지켰는지 가리고, 지키지 못했으면 그 구절을 그대로 옮겨 적고 어떻게 고칠지 말한다. 겪지 않은 일을 겪은 것처럼 쓴 곳, 자료에 없는 사실도 찾는다. [사장님이 적어 주세요: …] 와 [사진: …] 은 일부러 둔 빈칸이니 흠이 아니다. 기준을 다 지켰어도 이루려는 것에 비추어 밋밋하거나 어디에나 맞는 말이면 n 을 0 으로 해서 짚는다. 버린 방향에 더 나은 것이 있으면 그것도 짚는다. 칭찬으로 때우지 않되, 없는 흠을 만들지도 않는다. 자료가 적은데 까닭을 단정한 곳도 짚는다.",
+        "[이루려는 것] " + w.goal + "\n\n[기준]\n" + w.rules.concat(SEAT[w.who].good).map((z, i) => (i + 1) + ". " + z).join("\n") + "\n\n[가게 약속]\n" + x.memo() + "\n\n[버린 방향]\n" + w.ways.filter((z, i) => i + 1 !== w.pick).map(z => "- " + z.idea).join("\n") + "\n\n[모은 자료]\n" + evid(w, 900) + "\n\n[만든 것]\n" + all + '\n\n{"fails":[{"n":기준 번호(사실·밋밋함이면 0),"quote":"걸리는 구절","fix":"어떻게 고칠지"}],"best":"가장 살아 있는 부분 한 구절","score":1~10}', 2000);
       const names = w.rules.concat(SEAT[w.who].good), soft = arr(j && j.fails).slice(0, 5).map(f => ({ rule: +f.n ? names[+f.n - 1] || "기준" : "이루려는 것에 비추어", quote: str(f.quote, 120), why: str(f.fix, 320) })).filter(f => f.why), score = j ? Math.max(1, Math.min(10, +j.score || 5)) : 0, fails = hard.concat(soft);
       const cur = { out: w.out, fails, hard: hard.length, score }; // 고쳤더니 더 나빠졌으면 앞의 것을 남긴다
       if (!w.top || cur.hard < w.top.hard || (cur.hard === w.top.hard && (cur.score > w.top.score || (cur.score === w.top.score && fails.length <= w.top.fails.length)))) w.top = cur;
-      if (!j) trail(w, "check", r, "검토를 못 했어요. 기계 검사만 했어요"); else trail(w, "check", r, fails.length ? fails.slice(0, 2).map(f => (f.quote ? "“" + f.quote.slice(0, 40) + "” " : "") + f.why).join(" / ") : "걸리는 곳이 없어요." + (j.best ? " “" + str(j.best, 60) + "”이 좋아요" : ""));
+      if (!j){ fails.push({ rule: "검토", quote: "", why: "동료 검토를 받지 못했어요. 숫자와 베낀 문장만 확인했으니 직접 살펴봐 주세요" }); trail(w, "check", r, "검토를 못 했어요. 숫자와 베낀 문장만 확인했어요"); } else trail(w, "check", r, fails.length ? fails.slice(0, 2).map(f => (f.quote ? "“" + f.quote.slice(0, 40) + "” " : "") + f.why).join(" / ") : "걸리는 곳이 없어요." + (j.best ? " “" + str(j.best, 60) + "”이 좋아요" : ""));
       if (fails.length && w.fixes < lim(w).fix && j){ w.fails = fails; w.st = "fix"; return; }
       if (hard.length && w.fixes < lim(w).fix){ w.fails = fails; w.st = "fix"; return; } finish(w);
     },
@@ -108,7 +112,7 @@ export function installStudioMind(app, x){
   };
   async function write(w, more){
     const s = SEAT[w.who], way = w.ways[w.pick - 1], j = await think(w, RULES,
-      seat(w) + "\n\n" + want(w) + "\n\n[고른 방향] " + way.idea + "\n[까닭] " + w.why2 + "\n[지킬 기준]\n" + w.rules.map(r => "- " + r).join("\n") + "\n\n[모은 자료]\n" + evid(w) + "\n\n" + (more ? more + "\n\n" : "") + "[만들 것] " + s.make + '\n{"title":"","body":"문단 사이는 \\n\\n","note":"사장님이 알아야 할 것 한 문장(없으면 빈칸)","bet":' + (w.kind === "유튜브" ? '"올리면 어떻게 될지 내 짐작 한 문장. 우리 채널 평균과 견주어"' : '""') + ',"keep":""}', 3800);
+      seat(w) + "\n\n" + want(w) + "\n\n[고른 방향] " + way.idea + "\n[까닭] " + w.why2 + "\n[지킬 기준]\n" + w.rules.map(r => "- " + r).join("\n") + "\n\n[모은 자료]\n" + evid(w) + "\n\n" + (more ? more + "\n\n" : "") + "[만들 것] " + s.make + '\n{"title":"' + (w.kind === "유튜브" ? "올릴 영상 제목 그대로" : "") + '","body":"문단 사이는 \\n\\n","note":"사장님이 알아야 할 것 한 문장(없으면 빈칸)","bet":' + (w.kind === "유튜브" ? '"올리면 어떻게 될지 내 짐작 한 문장. 우리 채널 평균과 견주어"' : '""') + ',"keep":""}', 3800);
     if (!str(j.title, 120) || long(j.body, 9000).length < 60) throw new Error("결과물이 제대로 나오지 않았어요"); w.out = { title: str(j.title, 120), body: long(j.body, 7000) }; w.note = str(j.note, 240); w.bet = str(j.bet, 200) || w.bet; w.keep = str(j.keep, 160);
   }
   function finish(w){ const t = w.top; w.out = t.out; w.left = t.fails; w.score0 = t.score; w.src = w.ev.filter(e => e.url).map(e => ({ n: e.from, url: e.url })).slice(0, 8); w.st = "ready"; w.endAt = now(); trail(w, "done", w.who, "다 됐어요" + (w.left.length ? ". 아직 " + w.left.length + "가지가 걸려요" : "")); w.web = w.web.slice(-12000); delete w.top; delete w.fails; }
@@ -122,6 +126,8 @@ export function installStudioMind(app, x){
     const w = { id: newId("w"), who, kind: SEAT[who].kind, goal: g, why: str(why, 300), from: from || "human", key: key || "", at: now(), st: "look", ev: [], trail: [], notes: [], did: [], urls: [], web: "", looks: 0, fixes: 0, calls: 0 }; m.works.push(w); if (m.works.length > LIM.works){ const done = m.works.filter(z => ["used", "drop", "no", "error"].includes(z.st)); if (done[0]) m.works.splice(m.works.indexOf(done[0]), 1); } saveDB(); kick(); return w; }
   /* 스스로 시작하는 일은 하루 LIM.day 까지. 유료 예산을 넘겼으면 쉰다 */
   function startAuto(o){ const d = now() - D; if (M().works.filter(w => w.from === "auto" && w.at > d).length >= LIM.day || (mayAuto && !mayAuto())) return null; return start(Object.assign({ from: "auto" }, o)); }
+
+  function redo(w){ Object.assign(w, { st: "look", looks: 0, fixes: 0, did: [], urls: [], web: "", ev: [], tries: 0, wait: 0, at: now(), endAt: 0, left: [], note: "", bet: "" }); for (const k of ["rules", "ways", "pick", "why2", "out", "alts", "nudge", "score0", "top", "qs", "asked"]) delete w[k]; w.trail = []; saveDB(); kick(); }
 
   /* ───── 배우기 ───── */
   function lesson(text, kind, from, ev, id){ const t = str(text, 140), m = M(); if (t.length < 6) return null; const same = m.lessons.find(l => plain(l.text) === plain(t)); if (same){ same.n++; same.at = now(); return same; } const l = { id: newId("l"), text: t, kind: kind || "", from, ev: str(ev, 200), work: id || "", n: 1, at: now() }; m.lessons.push(l); m.lessons = m.lessons.slice(-LIM.lessons); return l; }
@@ -143,5 +149,5 @@ export function installStudioMind(app, x){
   app.post("/api/mind/retry", H((b, w) => { if (!w || w.st !== "error") throw new Error("다시 할 것이 없어요"); w.st = w.failAt || "look"; w.tries = 0; w.wait = 0; kick(); }));
   app.post("/api/mind/lesson", H((b) => { const m = M(), i = m.lessons.findIndex(l => l.id === b.lid); if (b.del){ if (i >= 0) m.lessons.splice(i, 1); } else if (i >= 0 && str(b.text, 140)) Object.assign(m.lessons[i], { text: str(b.text, 140), from: "사장님" }); }));
   setTimeout(kick, (+x.bootMs || 45000) + 15000); setInterval(kick, 60000);
-  return { start, startAuto, out, results, lessonsFor, kick, live: () => M().works.filter(w => live(w)), waiting: () => M().works.filter(w => ["ask", "ready", "no", "error"].includes(w.st)) };
+  return { start, startAuto, redo, list: () => M().works, out, results, lessonsFor, kick, live: () => M().works.filter(w => live(w)), waiting: () => M().works.filter(w => ["ask", "ready", "no", "error"].includes(w.st)) };
 }
