@@ -136,5 +136,5 @@ export function installStudioFinal(app, x){
   // 80개가 넘어 표로 옮겨진 옛 완성본도 날짜별로 보여준다
   app.get("/api/final/old", async (req, res) => { try { const rows = await x.oldItems(Math.max(0, +req.query.skip || 0)); res.json({ ok: true, items: await withPoster(rows.filter(q => q && (q.video || q.article))) }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/final/pull", async (req, res) => { try { const id = String((req.body || {}).id || ""); if (!byId(id)){ const o = await x.oldItem(id); if (!o) return res.json({ ok: false }); getDB().studioQueue.unshift(o); saveDB(); } res.json({ ok: true }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
-  return { prepare, slim, kick: () => { kick(); story.kick(); } };
+  return { prepare, slim, story, kick: () => { kick(); story.kick(); } };
 }

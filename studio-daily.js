@@ -199,7 +199,7 @@ export function installStudioDaily(app, x){
       else {
         if (!hasAI()) throw Object.assign(new Error("다음 이야기는 AI 열쇠가 있어야 조사할 수 있어요"), { wait: true });
         const L = DP_LIST.filter(t => !(S().srcBad||[]).includes(t.key)), least = Math.min(...L.map(t => count(t.key)));
-        const cand = L.filter(t => count(t.key) === least), t = cand[0];
+        const cand = L.filter(t => count(t.key) === least), t = (s.next && L.find(t => t.key === s.next)) || cand[0]; delete s.next;   // 사무실에서 정해 둔 이야기가 있으면 그것부터(v349)
         try { topic = await writeDark(t, s.used.filter(u => same(u.key, t.key)).map(u => u.thesis).filter(Boolean), ask, parse); }
         catch (e) { miss[t.key] = (miss[t.key]||0) + 1; throw e; }   // 실패한 이야기는 뒤로 미루고 다음 것으로
       }
@@ -252,5 +252,5 @@ export function installStudioDaily(app, x){
     if (n) saveDB(); res.json(Object.assign(view(st), { completed: n })); setTimeout(tick, 500);
   });
   app.get("/api/studio/queue", (req, res) => { S(); res.json((getDB().studioQueue||[]).filter(q => q.status !== "completed" && q.status !== "duplicate").slice(-OPEN_MAX * 2).map(final.slim)); });
-  return { tick, run };
+  return { tick, run, story: final.story };
 }

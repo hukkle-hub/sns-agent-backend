@@ -75,7 +75,7 @@ export function installStudioStory(app, x){
   const HOW = "\n\n[본보기 — 우리 채널에 올라간 ‘성냥팔이 소녀’ 대본. 문장이 아니라 흐름과 길이를 따라라]\n" + SAMPLE.map((z, i) => (i+1) + ". " + z).join("\n")
     + "\n\n[형식] 10줄 안팎, 전체 45초 안팎.\n- 1번: 모두가 아는 장면을 명사로 끝맺어 친다(강조). 2번: ‘우리가 기억하는 이야기입니다’처럼 짧게 받는다. 3번: ‘하지만 원작에서…’로 뒤집는다. 가운데 줄: 근거에 있는 사실을 하나씩. 끝에서 셋째 줄쯤: " + "10자 안팎의 짧은 반전(강조). 그다음 줄: 그 뜻. 마지막 줄: ‘" + CLOSE + "’(강조, 고정).\n- 강조는 이 세 줄만. 18자가 넘는 줄은 뜻이 끊기는 자리에 ‘ / ’를 한 번 넣는다(한쪽 " + LIM.side + "자 이내).\n- 그림은 5~6장이고 줄 두세 개가 한 장을 이어 쓴다. shots 순서대로 쓴다. 같은 인물은 모든 그림 설명에서 나이·머리·옷을 똑같은 영어 표현으로 되풀이한다. 글자·피·상처는 그리지 않는다. 위쪽은 자막 자리라 하늘이나 어두운 벽으로 비운다.\n";
   async function factCheck(t, L){
-    const j = parse(await ask("너는 분석팀 강민서다. 영상 대본이 근거를 벗어났는지만 본다. 문장 취향은 말하지 않는다. JSON만 출력한다.",
+    const j = parse(await ask("너는 검수를 맡은 강민서다. 영상 대본이 근거를 벗어났는지만 본다. 문장 취향은 말하지 않는다. JSON만 출력한다.",
       facts(t) + "\n\n[대본]\n" + L.map((l, i) => (i+1) + ". " + bare(l.text) + (l.basis.length ? " (근거 " + l.basis.join(",") + ")" : "")).join("\n") + '\n\n근거에 없는 사실, 근거와 다른 사실, 추론인데 단정한 줄만 골라라. 질문이나 여운처럼 사실 주장이 아닌 줄은 문제가 아니다. 없으면 빈 배열.\n{"problems":[{"line":1,"why":"무엇이 근거와 다른지 한 문장"}]}', 900), null);
     if (!j) return null; return arr(j.problems).map(p => ({ line: +p.line, why: str(p.why, 160) })).filter(p => p.line >= 1 && p.line <= L.length && p.why).slice(0, 6);
   }
@@ -175,7 +175,7 @@ export function installStudioStory(app, x){
   async function tell(){   // 앱 밖으로 부르는 일은 딱 세 가지: 고를 훅, 끝난 영상, PC가 막혔을 때
     if (!notify) return; const h = hour(); if (h < 7.5 || h >= 21.5) return;
     for (const q of live()){ const s = q.story, t = s.told = s.told || {}, out = [];
-      if (s.st === "pick" && !t.pick && !s.todo){ t.pick = 1; if (q.day === kstDay()) out.push("🙋 한지우 · ‘" + q.key + "’ 훅 세 개\n\n" + s.cands.map((c, i) => (i+1) + ") " + c.hook).join("\n") + "\n\n→ 골라 주시면 대본을 써요"); }
+      if (s.st === "pick" && !t.pick && !s.todo){ t.pick = 1; if (q.day === kstDay() && !x.morning) out.push("🙋 한지우 · ‘" + q.key + "’ 훅 세 개\n\n" + s.cands.map((c, i) => (i+1) + ") " + c.hook).join("\n") + "\n\n→ 골라 주시면 대본을 써요"); }
       if (s.st === "done" && s.video && t.done !== s.video.v){ t.done = s.video.v; out.push("🎬 임채원 · ‘" + q.key + "’ 영상이 다 됐어요 (" + Math.round(s.video.sec) + "초)\n\n→ 보시고 유튜브에 직접 올려 주세요"); }
       if (s.st === "error" && s.errAt === "film" && t.err !== s.v){ t.err = s.v; out.push("❌ 임채원 · ‘" + q.key + "’ 영상을 만들지 못했어요\n\n" + s.err.slice(0, 110)); }
       if (s.st === "approved" && t.pc !== s.v && Date.now() - s.okAt > 3 * 3600000 && !(pcState().on && pcState().can)){ t.pc = s.v; const n = pcState().need[0]; out.push("🖥️ 오세라 · ‘" + q.key + "’ 이 PC를 기다려요\n\n" + (pcState().on && n ? n[0] + "\n→ " + n[1] : "→ PC를 켜 두시면 저절로 만들어요")); }
@@ -202,5 +202,6 @@ export function installStudioStory(app, x){
 
   setTimeout(() => { for (const q of live()) delete q.story.working; kick(); }, (+x.bootMs || 45000) + 6000); setInterval(kick, 5 * 60000);
   const slim = s => { const r = Object.assign({}, s); for (const k of ["past", "wrote", "told", "hookEdit", "askText"]) delete r[k]; if (r.title) r.caption = r.title + "｜원작, 어디까지 알고 있니?\n\n" + (r.desc || "") + "\n\n" + [...new Set(["쇼츠", "동화원작", "동심파괴"].concat(arr(r.tags).map(z => z.replace(/\s/g, ""))))].map(z => "#" + z).join(" ") + "\n(AI가 그린 그림과 AI 음성으로 만들었어요)"; return r; };
-  return { kick, pcMake, pcWant, pcBack, slim, board };
+  const start = id => { const q = byId(id); if (!q) return "이야기를 찾지 못했어요"; if (q.story && q.story.st !== "drop") return "이미 시작한 이야기예요"; const t = topicOf(q); if (!t || basisOf(t).length < 3) return "원전 조사 문서가 없는 이야기예요"; begin(q); saveDB(); kick(); return ""; };
+  return { kick, pcMake, pcWant, pcBack, slim, board, start };
 }

@@ -27,7 +27,8 @@ import cors from "cors";
 import fs from "fs";
 import path from "path";
 import { installVNextRoutes } from "./vnext-core.js";
-import { installStudioDaily } from "./studio-daily.js";
+import { installStudioDaily, DP_LIST } from "./studio-daily.js";
+import { installStudioCrew } from "./studio-crew.js";
 import { installPaper } from "./paper.js";
 import { installGoheung } from "./goheung.js";
 import { installStock } from "./stock.js";
@@ -9303,7 +9304,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v348";
+const SERVER_VERSION = "v349";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -12868,6 +12869,7 @@ app.post("/api/brand", async (req,res)=>{
     const prior=(DB.brandProfile&&DB.brandProfile.text)||"";
     const sys="너는 민앤팜(전남 고흥 특산물)의 브랜드 가이드 정리 담당이다. 아래 자료에서 '모든 콘텐츠 제작의 기준이 될 브랜드 프로필'을 뽑아 기존 것과 통합·정교화하라. 한국어로, 아래 형식만(설명·서론 금지):\n브랜드 한 줄: (무엇을 파는 누구인가)\n핵심 가치·톤: (말투·분위기 3~5개)\n반드시 지킬 표현: (사실 기반·수치·산지 등)\n피해야 할 표현: (과장·근거 없는 최상급·금지어)\n대표 제품·사실: (제품명·당도·산지·인증 등 구체 수치)\n자주 쓰는 키워드·해시태그:";
     const out=await anthropic(sys, "[기존 브랜드 프로필]\n"+(prior||"(없음)")+"\n\n[새 자료]\n"+material.slice(0,16000), 1200);
+    if(/포함되어 있지 않|붙여넣기 해|자료를 주시면/.test(out)) return res.status(400).json({ error:"이 자료에서는 브랜드 내용을 찾지 못했어요. 기억은 그대로 두었어요" });
     DB.brandProfile={ text:String(out).slice(0,4000), at:Date.now() }; saveDB();
     res.json({ ok:true, text:DB.brandProfile.text, mode:"distilled" });
   }catch(e){ res.status(500).json({ error:String(e.message||e) }); }
@@ -13069,10 +13071,10 @@ app.post("/api/flow/save", (req,res)=>{ /* 고친 글, 칸 바꾸기, 올렸다�
   saveDB(); res.json({ ok:true, flow:flowOut(f) });
 });
 app.post("/api/flow/delete", (req,res)=>{ const f=flowFind((req.body||{}).id); if(f){ DB.flows=DB.flows.filter(x=>x!==f); DB.flowGone=(DB.flowGone||[]).concat(f.url).slice(-200); saveDB(); } res.json({ ok:true }); });
-app.post("/api/flow/polish", async (req,res)=>{
-  const f=flowFind((req.body||{}).id); if(!f) return res.status(404).json({ error:"글을 찾지 못했어요" });
-  if(f.busy && Date.now()-f.busy<180000) return res.status(409).json({ error:"이미 다듬는 중이에요" });
-  if((f.text||"").length<40) return res.status(400).json({ error:"원문이 너무 짧아 다듬을 것이 없어요. 기본 글을 그대로 쓰거나 직접 고쳐 주세요" });
+async function flowPolish(id){
+  const no=(m,c)=>Object.assign(new Error(m),{ code:c }); const f=flowFind(id); if(!f) throw no("글을 찾지 못했어요",404);
+  if(f.busy && Date.now()-f.busy<180000) throw no("이미 다듬는 중이에요",409);
+  if((f.text||"").length<40) throw no("원문이 너무 짧아 다듬을 것이 없어요. 기본 글을 그대로 쓰거나 직접 고쳐 주세요",400);
   f.busy=Date.now();
   try{
     const sys="너는 전남 고흥 작은 농가 '민앤팜'의 편집자다. 블로그 원문을 아래 네 곳에 맞게 옮긴다. "+FLOW_VOICE
@@ -13089,9 +13091,10 @@ app.post("/api/flow/polish", async (req,res)=>{
     const nums=s=>(String(s).replace(/https?:\S+|카페24/g,"").match(/\d[\d,.]*/g)||[]).map(x=>x.replace(/[,.]+$/,"").replace(/,/g,"")), src=new Set(nums(f.title+" "+f.text));
     f.warn=[...new Set(nums(Object.keys(f.parts).filter(c=>!(f.done||{})[c]&&!(f.skip||{})[c]).map(c=>f.parts[c]).join("\n")).filter(n=>!src.has(n)))].slice(0,6);
     f.polished=true;
-  }catch(e){ logError("flow-polish", e); delete f.busy; saveDB(); return res.status(500).json({ error:String(e.message||e).slice(0,200) }); }
-  delete f.busy; saveDB(); res.json({ ok:true, flow:flowOut(f) });
-});
+  }catch(e){ logError("flow-polish", e); delete f.busy; saveDB(); throw no(String(e.message||e).slice(0,200),500); }
+  delete f.busy; saveDB(); return f;
+}
+app.post("/api/flow/polish", async (req,res)=>{ try{ res.json({ ok:true, flow:flowOut(await flowPolish((req.body||{}).id)) }); }catch(e){ res.status(e.code||500).json({ error:String(e.message||e) }); } });
 
 // ===== 🎬 AI 영상 기획 파이프라인: 리서치·콘셉트 → 마스터 시트(장면 프롬프트까지). 영상 생성 자체는 외부 툴(힉스필드 등)에 프롬프트 투입 =====
 const VIDEO_HOOKS = "챌린지형, 언박싱형, 솔직 리뷰형, ASMR형, 비포&애프터형, 스토리텔링형";
@@ -15404,9 +15407,11 @@ const goheung = installGoheung(app, { getDB: () => DB, saveDB: () => saveDB(), k
 installTrend(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), gemKey: () => geminiKey(), models: () => GEM_MODELS, bootMs: process.env.STUDIO_BOOT_MS });
 installStock(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 const paper = installPaper(app, { local: async h => { await goheung.wait(); return goheung.recent(h); }, getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
-installStudioDaily(app, { pcJobs: () => goheung.pcJobs(), pcRead: b => goheung.pcRead(b), pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
+const studio = installStudioDaily(app, { morning: true, pcJobs: () => goheung.pcJobs(), pcRead: b => goheung.pcRead(b), pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v) => ttsGemini(t, v), store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null),
   notify: (text, id) => kakaoNotify(text, APP_URL.replace(/index\.html.*$/, "") + "finals.html#" + encodeURIComponent(id || "")), bootMs: process.env.STUDIO_BOOT_MS });
+installStudioCrew(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), story: studio.story, goheung, darkList: DP_LIST, env: process.env,
+  flow: { scan: () => flowScan(false), list: () => DB.flows || [], channels: FLOW_CH, polish: flowPolish }, notify: text => kakaoNotify(text, APP_URL.replace(/index\.html.*$/, "") + "crew.html"), bootMs: process.env.STUDIO_BOOT_MS });
 
 installVNextRoutes({
   app,
