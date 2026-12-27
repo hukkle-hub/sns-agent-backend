@@ -3,7 +3,7 @@
    1) 둘러보기는 AI 없이 한다. 공개된 것만 실제로 읽고, 못 읽으면 못 읽었다고 적는다.
    2) AI(오세라)는 본 것 중에서 고르고 말로 옮길 뿐이다. 본 적 없는 숫자가 섞이면 버린다.
    3) 할 수 있는 일은 ACTS 에 적힌 것뿐이다. 밖에 올리기·보내기·지우기는 없다. */
-import { installStudioMind, SEAT } from "./studio-mind.js";
+import { installStudioMind, SEAT } from "./studio-mind.js"; import { onTube } from "./studio-daily.js";
 const arr = v => Array.isArray(v) ? v : [], str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n), long = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 export const CREW = [
   { id: "ops", name: "오세라", job: "총괄", desk: "모두가 본 것을 모아 오늘 할 일을 고른다", voice: "차분하고 야무지다. ‘제가 정리할게요’" },
@@ -60,6 +60,8 @@ export function installStudioCrew(app, x){
 
   /* ───── 둘러보기: 실제로 읽은 것만 ───── */
   const F = (key, text, o) => Object.assign({ key, text: str(text, 220) }, o || {});
+  // 군청 자랑과 인사 소식은 글감이 아니다. 먹거리·농사·바다·가 볼 곳·날씨처럼 우리 이야기로 이어지는 것에 점수를 준다
+  const worth = t => { if (/\[?인사\]|우수상|대상 수상|수상|평가|위촉|취임|간담회|발대식|표창|기탁|성금|장학금|워크숍|회의 개최|설문조사|스터디|채용|입찰|공모전 심사/.test(t)) return 0; return [[/유자|석류|찹쌀|마늘|미역|김 |굴|한우|꼬막|매생이/, 3], [/농가|농민|어민|수확|한파|냉해|출하|제철|특산물/, 2], [/해맞이|일출|축제|명소|여행|바다|섬|둘레길|해수욕장|숨은|맛집|우주|나로|팔영산|소록|거금/, 2], [/마을|이웃|시장|귀농|귀촌/, 1]].reduce((n, [re, k]) => n + (re.test(t) ? k : 0), 0); };
   const LOOK = {
     async publishing(){
       const c = C(), out = [], sum = []; let read = 0;
@@ -72,8 +74,9 @@ export function installStudioCrew(app, x){
         const gain = old ? v.reduce((n, z) => n + Math.max(0, z.views - (old.v[z.id] ?? (z.at > Date.parse(old.d) ? 0 : z.views))), 0) : null, days = old ? Math.max(1, Math.round((Date.parse(day()) - Date.parse(old.d)) / D)) : 0;
         T.sum = { n: v.length, total, gain, days, last: last.title, lastAt: last.at, top: top.title, topV: top.views }; sum.push(t.key + (gain != null ? " +" + gain : " " + total + "회"));
         out.push(F("tube-" + t.key, t.key + ": 최근 영상 " + v.length + "편, 조회 합계 " + total + "회" + (gain != null ? ", 지난 " + days + "일 동안 +" + gain + "회" : "") + ". 마지막 영상은 " + ago(last.at)));
-        if (v.length > 2 && top.views >= 3 * (total - top.views) / (v.length - 1) && top.views > 30) out.push(F("tube-top-" + t.key, t.key + "에서 가장 많이 본 영상은 ‘" + top.title + "’(" + top.views + "회)예요. 나머지 평균은 " + Math.round((total - top.views) / (v.length - 1)) + "회", t.key === "동심파괴" ? likeTop(top.title) : {}));
-        if (t.every && gapD > t.every){ const ready = readyVideos(t.key); out.push(F("tube-gap-" + t.key, t.key + "에 " + gapD + "일째 새 영상이 없어요" + (ready ? ". 올릴 수 있는 완성본이 " + ready + "편 있어요" : ""), { sev: ready ? 3 : 2, act: ready ? "open" : "", arg: "finals", me: 1 })); } }
+        if (v.length > 2 && top.views >= 3 * (total - top.views) / (v.length - 1) && top.views > 30) out.push(F("tube-top-" + t.key, t.key + "에서 가장 많이 본 영상은 ‘" + top.title + "’(" + top.views + "회)예요. 나머지 평균은 " + Math.round((total - top.views) / (v.length - 1)) + "회", t.make ? { sev: 4, act: "mission", arg: t.key + "에서 ‘" + str(top.title, 40) + "’만 유독 많이 본 까닭을 다른 영상과 견주어 따져 보고, 다음 " + t.key + " 한 편의 " + (t.key === "동심파괴" ? "이야기와 " : "소재와 ") + "제목을 정하기" } : {}));
+        if (t.every && gapD > t.every){ const ready = readyVideos(t.key); out.push(F("tube-gap-" + t.key, t.key + "에 " + gapD + "일째 새 영상이 없어요" + (ready ? ". 올릴 수 있는 완성본이 " + ready + "편 있어요" : ""), { sev: (ready ? 3 : 2) + (gapD > 30 ? 2 : 0), act: ready ? "open" : "", arg: "finals", me: 1 })); }
+        if (t.make){ const dup = readyDup(t.key); if (dup.length) out.push(F("tube-dup-" + t.key, "완성본 가운데 " + dup.map(d => "‘" + d + "’").join(", ") + jo(dup[dup.length-1], "은", "는") + " 이미 " + t.key + "에 올린 내용이에요. 다른 것부터 올리세요", { me: 1, sev: 1 }));} }
       return { finds: out, line: read ? sum.join(" · ") : "유튜브에 닿지 못했어요", bad: !read };
     },
     async analytics(){
@@ -84,6 +87,7 @@ export function installStudioCrew(app, x){
       if (s.noindex) out.push(F("home-noindex", "홈페이지가 검색에 나오지 않도록 막혀 있어요(noindex)", { sev: 4, me: 1 }));
       const tx = [];   // 제목과 설명글은 한 번에 고치는 일이라 한 가지로 묶는다
       if (!s.title) tx.push("제목이 비어 있어요"); else if (s.title.length < 6) tx.push("제목이 너무 짧아요(‘" + s.title + "’)"); if (!s.desc) tx.push("설명글이 없어요"); else if (s.desc.length > 160) tx.push("설명글이 " + s.desc.length + "자라 검색에서 잘려요");
+      const all = s.title + " " + s.desc, odd = ["밀키트", "주류", "신선식품", "가공식품", "기타"].filter(k => s.desc.includes(k)); if (s.desc && odd.length > 1) tx.push("설명글이 카페24가 자동으로 넣은 분류 이름이에요(‘" + str(s.desc, 60) + "’)"); else if (s.desc && !/고흥/.test(all)) tx.push("제목과 설명글 어디에도 ‘고흥’이 없어요");
       if (tx.length) out.push(F("home-text", "홈페이지 " + tx.join(". ") + ". 검색 결과와 카톡 미리보기에 그대로 나오는 글이에요", { sev: 4, act: "mission", arg: "처음 온 사람이 검색 결과와 카톡 미리보기만 보고도 어디의 무슨 곳인지 알게, 홈페이지의 검색용 제목(30자 안)과 설명글(60~80자)을 정하기" }));
       if (!s.og) out.push(F("home-og", "카톡이나 인스타로 주소를 보낼 때 나올 대표 그림이 없어요", { sev: 3, me: 1 }));
       if (!s.view) out.push(F("home-view", "휴대폰 화면 설정이 없어요. 폰에서 글자가 아주 작게 보일 수 있어요", { sev: 3, me: 1 }));
@@ -105,8 +109,8 @@ export function installStudioCrew(app, x){
       return { finds: out.length ? out : [F("sns-ok", "옮길 글이 남아 있지 않아요")], line: todo.length ? "옮길 글 " + todo.length + "편" : "옮길 글 없음" };
     },
     async scout(){
-      const L = arr(await goheung.recent(72)).filter(i => i && i.title && /고흥|유자|나로|녹동|소록|거금|팔영/.test(i.title) && !/사고|사망|숨진|화재|재판|구속|혐의|의혹|선거|의원|공천|검찰|경찰|고발|비리|별세|부고/.test(i.title)).slice(0, 12), seen = new Set(C().drafts.map(d => d.src)), fresh = L.filter(i => !seen.has(i.url || i.link)); C().news = fresh.slice(0, 5).map(i => ({ title: str(i.title, 100), by: str(i.by, 30), url: i.url || i.link || "", sum: str(i.text, 400), at: i.at }));
-      return { finds: C().news.length ? C().news.slice(0, 3).map((i, k) => F("news-" + k, "‘" + i.title + "’" + (i.by ? " (" + i.by + ")" : ""), { act: "mission", arg: "‘" + i.title + "’ 소식이 우리와 우리 글을 읽는 사람에게 무슨 뜻인지 알아보고, 글로 쓸 만한지 판단하기", sev: 1 })) : [F("news-none", "사흘 안에 나온 고흥 소식이 없어요")], line: "고흥 소식 " + L.length + "건" };
+      const L = arr(await goheung.recent(72)).filter(i => i && i.title && /고흥|유자|나로|녹동|소록|거금|팔영/.test(i.title) && !/사고|사망|숨진|화재|재판|구속|혐의|의혹|선거|의원|공천|검찰|경찰|고발|비리|별세|부고/.test(i.title)).map(i => Object.assign({ w: worth(i.title) }, i)).filter(i => i.w > 0).sort((a, b) => b.w - a.w || b.at - a.at).slice(0, 12), fresh = L; C().news = fresh.slice(0, 5).map(i => ({ title: str(i.title, 100), by: str(i.by, 30), url: i.url || i.link || "", sum: str(i.text, 400), at: i.at }));
+      return { finds: C().news.length ? C().news.slice(0, 3).map((i, k) => F("news-" + k, "‘" + i.title + "’" + (i.by ? " (" + i.by + ")" : ""), { act: "mission", arg: "‘" + i.title + "’ 소식이 우리와 우리 글을 읽는 사람에게 무슨 뜻인지 알아보고, 글로 쓸 만한지 판단하기", sev: i.w > 3 ? 3 : 1 })) : [F("news-none", "사흘 안에 우리 글감이 될 만한 고흥 소식은 없었어요")], line: L.length ? "글감이 될 소식 " + L.length + "건" : "글감이 될 소식 없음" };
     },
     async advisory(){
       const key = env.YT_API_KEY; if (!key) return { need: "유튜브 댓글을 보려면 열쇠가 하나 필요해요. 구글 클라우드에서 ‘YouTube Data API v3’ 열쇠를 만들어 Render 설정에 YT_API_KEY 로 넣어 주세요. 무료예요.", line: "댓글을 보려면 설정이 하나 필요해요", finds: [] };
@@ -118,9 +122,8 @@ export function installStudioCrew(app, x){
       return { finds: open.length ? open.slice(0, 4).map(q => F("cm-" + q.id, q.ch + " ‘" + str(q.video, 30) + "’에 댓글: “" + str(q.text, 80) + "”", { act: "reply_draft", arg: q.id, sev: 3 })) : [F("cm-ok", "답을 기다리는 댓글이 없어요")], line: open.length ? "답할 댓글 " + open.length + "개" : "답할 댓글 없음" };
     }
   };
-  const readyVideos = k => arr(getDB().studioQueue).filter(q => q.status !== "completed" && q.status !== "duplicate" && (k === "말맞춤" ? q.studio === "korean" && q.video && q.video.st === "done" : k === "동심파괴" && q.studio === "dark" && q.story && q.story.st === "done")).length;
-  // 잘된 영상이 안데르센이면 안데르센 가운데 아직 덜 다룬 이야기를 권한다. 비슷한 갈래가 없으면 권하지 않는다
-  function likeTop(title){ const L = arr(darkList), hit = L.find(t => title.replace(/\s/g, "").includes(t.key.replace(/\s/g, ""))); if (!hit) return {}; const fam = t => /andersen/.test(t.urls[0]) ? "안데르센" : ""; if (!fam(hit)) return {}; const used = new Set(arr(((getDB().studioDaily || {}).dark || {}).used).map(u => u.key)), onTube = arr((C().tube["동심파괴"] || {}).videos).map(v => v.title.replace(/\s/g, "")); const n = L.find(t => fam(t) === fam(hit) && t !== hit && !used.has(t.key) && !onTube.some(v => v.includes(t.key.replace(/\s/g, "")))); return n && ((getDB().studioDaily || {}).dark || {}).next !== n.key ? { sev: 3, act: "next_dark", arg: n.key, why: "같은 " + fam(hit) + " 이야기" } : {}; }
+  const readyAll = k => arr(getDB().studioQueue).filter(q => q.status !== "completed" && q.status !== "duplicate" && (k === "말맞춤" ? q.studio === "korean" && q.video && q.video.st === "done" : k === "동심파괴" && q.studio === "dark" && q.story && q.story.st === "done")), tubeV = k => arr((C().tube[k] || {}).videos);
+  const readyVideos = k => readyAll(k).filter(q => !onTube(q.key, tubeV(k))).length, readyDup = k => readyAll(k).filter(q => onTube(q.key, tubeV(k))).map(q => q.key).slice(0, 5);
 
   let looking = null;
   function look(only){ if (looking) return looking; looking = (async () => { const c = C(); for (const id of WATCH.filter(w => !only || w === only)){ const d = c.desk[id] = c.desk[id] || {}, t0 = now(); c.now = id; try { const r = await LOOK[id](); const was = d.line; Object.assign(d, { at: now(), line: r.line, finds: r.finds.slice(0, 10), bad: !!r.bad, need: r.need || "" }); if (was !== r.line || only) log(id, r.line, { kind: "look" }); } catch (e) { Object.assign(d, { at: now(), bad: true, line: "살펴보다 막혔어요", finds: [F("err", String(e.message || e).slice(0, 160), { bad: 1 })] }); console.warn("사무실 둘러보기:", id, String(e.message || e)); } } delete c.now; c.lookAt = now(); console.log("사무실 둘러봄: " + WATCH.map(w => WHO[w].job + "=" + ((c.desk[w] || {}).line || "") + ((c.desk[w] || {}).bad ? "(막힘: " + arr((c.desk[w] || {}).finds).filter(f => f.bad || f.sev > 4).map(f => f.text).join(" / ") + ")" : "")).join(" | ")); mind.results(TUBES.flatMap(t => arr((c.tube[t.key] || {}).videos).map(v => Object.assign({ ch: t.key }, v)))); saveDB(); })().finally(() => { looking = null; }); return looking; }
@@ -177,7 +180,8 @@ export function installStudioCrew(app, x){
     if (j.act && DO[j.act]){ const o = { id: newId("p"), key: "talk-" + now(), who: id, title: ACTS[j.act][0], why: "말씀하신 일이에요", act: j.act, arg: str(j.arg, 200), at: now(), st: "open", asked: 1 }; c.props.push(o); out.prop = o.id; run(o); }
     T.push(out); c.talk[id] = T.slice(-24); saveDB(); return out;
   }
-  const tubeText = () => "\n[채널별 영상 조회수]\n" + TUBES.map(t => t.key + ": " + (arr((C().tube[t.key] || {}).videos).slice(0, 10).map(v => "‘" + v.title + "’ " + v.views + "회·좋아요 " + v.likes + "·" + new Date(v.at + 9 * 36e5).toISOString().slice(5, 10)).join(", ") || "자료 없음")).join("\n");
+  const canDark = () => { const u = arr(((getDB().studioDaily || {}).dark || {}).used).map(z => z.key); return "\n[동심파괴로 조사할 수 있는 이야기] " + arr(darkList).map(t => t.key + (onTube(t.key, tubeV("동심파괴")) ? "(올림)" : u.includes(t.key) ? "(글은 써 둠)" : "")).join(", "); };
+  const tubeText = () => "\n[채널별 영상 조회수]\n" + TUBES.map(t => t.key + ": " + (arr((C().tube[t.key] || {}).videos).slice(0, 12).map(v => "‘" + v.title + "’ " + v.views + "회·좋아요 " + v.likes + "·" + new Date(v.at + 9 * 36e5).toISOString().slice(5, 10)).join(", ") || "자료 없음")).join("\n") + canDark();
 
   /* ───── 작업실: 알아보고, 견주고, 만들고, 검토받고, 배운다 ───── */
   let seenAt = 0; const text = h => String(h || "").replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -192,7 +196,7 @@ export function installStudioCrew(app, x){
     const L = mind.lessonsFor("유튜브"), v = arr((C().tube["동심파괴"] || {}).videos).slice(0, 10); return (P ? "\n[임채원의 기획 — 사장님이 고르셨다. 이 방향을 살리되 사실은 근거에 있는 것만]\n" + P.out.title + "\n" + P.out.body.slice(0, 1500) + "\n" : "") + (v.length ? "\n[동심파괴 채널의 실제 조회수 — 무엇이 통했는지 스스로 따져 보고 훅에 반영한다]\n" + v.map(z => "- " + z.title + ": " + z.views + "회").join("\n") + "\n" : "") + (L.length ? "\n[배운 것]\n" + L.map(l => "- " + l.text).join("\n") + "\n" : ""); };
 
   /* ───── 하루 ───── */
-  async function tick(){ try { const h = kstNow().getUTCHours() + kstNow().getUTCMinutes() / 60, c = C(); if (h < 6.5 && c.lookAt) return; const due = !c.lookAt || (h < 17.5 ? day() !== new Date(c.lookAt + 9 * 36e5).toISOString().slice(0, 10) : now() - c.lookAt > 6 * 36e5); if (due) await look(); if (h >= 7 && c.lookAt && c.planDay !== day()) await plan(); if (h >= 7.6 && h < 21.5) await tell(); } catch (e) { console.error("사무실 예외:", String(e.message || e)); } }
+  async function tick(){ try { const h = kstNow().getUTCHours() + kstNow().getUTCMinutes() / 60, c = C(); if (h < 6.5 && c.lookAt) return; const due = !c.lookAt || (h < 17.5 ? day() !== new Date(c.lookAt + 9 * 36e5).toISOString().slice(0, 10) : now() - c.lookAt > 6 * 36e5); if (due) await look(); if (!c.first && c.lookAt && hasAI()){ const f = facts().find(z => z.key === "tube-top-동심파괴"); if (f){ c.first = now(); const w = mind.startAuto({ who: "publishing", goal: f.arg, why: f.text, key: f.key }); if (w) log("publishing", "채널을 처음 보고 궁금한 게 생겨서 작업실에서 따져 보고 있어요", { kind: "do", auto: true }); saveDB(); } } if (h >= 7 && c.lookAt && c.planDay !== day()) await plan(); if (h >= 7.6 && h < 21.5) await tell(); } catch (e) { console.error("사무실 예외:", String(e.message || e)); } }
   async function tell(){ const c = C(); if (!notify || c.toldDay === day() || c.planDay !== day()) return; const b = story.board(), L = b.me.filter(m => !m.tab).map(m => "· " + m.who + " " + m.text).concat(mind.waiting().filter(w => w.st !== "error").map(w => "· " + WHO[w.who].name + " " + (w.st === "ask" ? "여쭐 것: " + w.qs[0] : w.st === "no" ? "안 하는 게 낫겠다고 해요: " + w.goal.slice(0, 40) : "‘" + w.out.title + "’ 봐 주세요")), c.props.filter(p => p.st === "open" && now() - p.at < D).map(p => "· " + WHO[p.who].name + " " + p.title)); if (!L.length) return; c.toldDay = day(); saveDB(); await notify("오세라 · 아침 보고\n\n" + c.say + "\n\n" + L.slice(0, 5).join("\n"), ""); }
 
   const out = () => { const c = C(), b = story.board(); return { ok: true, day: day(), ai: hasAI(), say: c.say || "", sayAt: c.sayAt || 0, lookAt: c.lookAt || 0, looking: looking ? c.now || "all" : "", story: b, pages: PAGES, mind: mind.out(),

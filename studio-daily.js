@@ -92,6 +92,11 @@ export const KN_LIST = [
 
 const D = u => "https://sites.pitt.edu/~dash/" + u, H = n => "https://andersen.sdu.dk/vaerk/hersholt/" + n + "_e.html";
 const T = (key, wiki, ...urls) => ({ key, wiki, urls });
+/* 이미 채널에 올라간 소재인가(v352). 채널을 못 보고 만들 때는 금세/금새·설렘/설레임을 또 만들었다.
+   한 글자짜리(안/않)는 아무 제목에나 걸리므로 따옴표로 둘 다 적힌 때만 같은 것으로 본다 */
+export function onTube(key, videos){ const P = String(key).split("/").map(z => z.trim()).filter(Boolean), sq = t => String(t).replace(/\s/g, ""); return (videos || []).find(v => { const t = sq(v.title); return P.some(p => sq(p).length > 1 && t.includes(sq(p))) || (P.length > 1 && P.every(p => new RegExp("[‘'“\"]" + sq(p) + "[’'”\"]").test(t))); }) || null; }
+/* 채널 제목에서 이미 다룬 짝을 뽑는다: ‘역할’과 ‘역활’, 왠지 vs 웬지 */
+export function tubePairs(videos){ return (videos || []).map(v => { const q = String(v.title).match(/[‘'“]([^’'”]{1,10})[’'”][^‘'“]{1,3}[‘'“]([^’'”]{1,10})[’'”]/) || String(v.title).match(/([가-힣]{1,8})\s*vs\s*([가-힣]{1,8})/); return q ? q[1] + "/" + q[2] : ""; }).filter(Boolean); }
 export const DP_LIST = [
   T("신데렐라","Cinderella",D("type0510a.html")), T("백설공주","Snow White",D("type0709.html")), T("헨젤과 그레텔","Hansel and Gretel",D("type0327.html")),
   T("잠자는 숲속의 공주","Sleeping Beauty",D("type0410.html")), T("피노키오","The Adventures of Pinocchio","https://www.gutenberg.org/cache/epub/500/pg500.txt"),
@@ -183,18 +188,19 @@ export function installStudioDaily(app, x){
   const S = () => { const d = getDB(); d.studioQueue = d.studioQueue || []; d.studioDaily = d.studioDaily || {}; const s = d.studioDaily; for (const k of ["korean","dark"]) if (!s[k]) s[k] = { used: [], tries: 0, tryDay: "", note: "" }; return s; };
   const conf = st => { const c = ((((getDB().state||{}).studios) || {})[st]) || {}; return { on: c.autoEnabled !== false, n: Math.max(1, Math.min(3, +c.dailyTarget || 1)) }; };
   const open = st => getDB().studioQueue.filter(q => q.studio === st && q.status !== "completed" && q.status !== "duplicate");
+  const tubeV = k => ((((getDB().crew || {}).tube || {})[k]) || {}).videos || [], posted = () => KN_LIST.map(t => t.key).filter(k => onTube(k, tubeV("말맞춤"))).concat(tubePairs(tubeV("말맞춤")));
   let busy = {};
-  const final = installStudioFinal(app, Object.assign({}, x, { find: k => KN_LIST.find(t => t.key === k), nextTopic: async () => { const s = S().korean, used = s.used.map(u => u.key).concat(getDB().studioQueue.filter(q => q.studio === "korean").map(q => q.key)); const t = KN_LIST.find(t => !used.includes(t.key)) || await newKorean(used, ask, parse); s.used.push({ key: t.key, thesis: "", at: Date.now() }); return t; } }));
+  const final = installStudioFinal(app, Object.assign({}, x, { find: k => KN_LIST.find(t => t.key === k), nextTopic: async () => { const s = S().korean, used = s.used.map(u => u.key).concat(getDB().studioQueue.filter(q => q.studio === "korean").map(q => q.key), posted()); const t = KN_LIST.find(t => !used.includes(t.key)) || await newKorean(used, ask, parse); s.used.push({ key: t.key, thesis: "", at: Date.now() }); return t; } }));
   async function make(st){
     const s = S()[st], db = getDB(), day = kstDay(), seen = db.studioQueue.filter(q => q.studio === st).map(q => q.key);
-    let topic, usedKeys = s.used.map(u => u.key).concat(seen);
+    let topic, usedKeys = s.used.map(u => u.key).concat(seen, st === "korean" ? posted() : []);
     if (st === "korean"){
       if (!usedKeys.some(k => same(k, "왠지/웬지"))) usedKeys.push("왠지/웬지");
       const opt = k => String(k).split("/").map(z => z.trim()).sort().join("/");
       topic = KN_LIST.find(t => !usedKeys.some(k => opt(k) === opt(t.key) || (t.key === "어떻해/어떡해" && k === "어떻게/어떡해")));
       if (!topic){ if (!hasAI()) throw Object.assign(new Error("준비한 소재를 다 썼어요. AI 열쇠를 넣으면 새 소재를 만들어요"), { wait: true }); topic = await newKorean(usedKeys, ask, parse); }
     } else {
-      const miss = s.miss = s.miss || {}, count = k => s.used.filter(u => same(u.key, k)).length + (miss[k]||0);
+      const miss = s.miss = s.miss || {}, count = k => s.used.filter(u => same(u.key, k)).length + (miss[k]||0) + (onTube(k, tubeV("동심파괴")) ? 1 : 0);
       if (!count("빨간 모자")) topic = { key: "빨간 모자", builtin: true };   // 앱 안에 이미 조사된 문서가 있다
       else {
         if (!hasAI()) throw Object.assign(new Error("다음 이야기는 AI 열쇠가 있어야 조사할 수 있어요"), { wait: true });
