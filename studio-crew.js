@@ -23,7 +23,7 @@ const WHO = Object.fromEntries(CREW.map(c => [c.id, c])), WATCH = ["publishing",
 /* 채널과 주소. 화면에서 고칠 수 있는 것은 없고, 바뀌면 여기를 고친다 */
 export const TUBES = [
   { key: "말맞춤", id: "UCWwzSP-cPw2_abaux8aR2KQ", every: 2, make: true }, { key: "동심파괴", id: "UCj1Okb2oISejDr0j4kxBzEg", every: 3, make: true },
-  { key: "민앤팜", id: "UCx_0CA_-7NufHDq8c1uLd9Q", every: 0 }, { key: "올드카", handle: "loveoldcar", every: 0 } ];
+  { key: "민앤팜", id: "UCx_0CA_-7NufHDq8c1uLd9Q", every: 0 }, { key: "올드카", id: "UCexH8EGXp6AxE11Fbf51P1g", handle: "loveoldcar", every: 0 } ];
 export const SITE = "https://minanfarm.com/";
 const ACTS = {   // 이름: [무엇을 하는가, 알아서 해도 되는가(되돌릴 수 있고 밖으로 안 나가는 것만)]
   next_dark: ["다음 동심파괴 이야기로 정하기", true], start_story: ["그 이야기를 영상으로 시작하기(훅 세 개부터)", true], sns_pack: ["인스타·스레드·카카오톡 글 만들어 두기", true],
