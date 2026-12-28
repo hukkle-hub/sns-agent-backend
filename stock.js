@@ -1,7 +1,7 @@
 // 주식 면(v344): 종목을 찾을 때 사람들이 확인하는 사실만 모은다 — 거래가 몰린 종목, 외국인·기관, 새 상장, 공시, 실적, 주의 종목
 // 숫자는 출처에 적힌 것만 쓴다. 사라·팔라·오를 것이다는 쓰지 않는다. 증권사 의견은 누가 한 말인지 붙여 전한다
 import { robotsOk, get, nums, sents } from "./paper.js"; import { installDeep } from "./stock-deep.js";
-const PRICE = ["https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3", "https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo"];   // 새 주소 먼저, 안 되면 옛 주소
+const PRICE = ["https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3", "https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo", "https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo"];   // 새 주소 먼저, 안 되면 옛 주소
 const FEEDS = [["매일경제 증권", "https://www.mk.co.kr/rss/50200011/"], ["이데일리 증권", "http://rss.edaily.co.kr/stock_news.xml"], ["파이낸셜뉴스 증권", "https://www.fnnews.com/rss/r20/fn_realnews_stock.xml"], ["아시아경제 증권", "https://www.asiae.co.kr/rss/stock.htm"], ["이투데이 증권", "https://rss.etoday.co.kr/eto/finance_news.xml"], ["머니투데이", "https://rss.mt.co.kr/mt_news.xml"], ["헤럴드경제 증권", "https://biz.heraldcorp.com/rss/google/finance"], ["뉴시스 금융", "https://www.newsis.com/RSS/bank.xml"], ["뉴시스 산업", "https://www.newsis.com/RSS/industry.xml"], ["매일경제 기업", "https://www.mk.co.kr/rss/50100032/"], ["뉴시스 경제", "https://www.newsis.com/RSS/economy.xml"]];
 const DART = "https://dart.fss.or.kr/api/todayRSS.xml";
 const KIND = [
@@ -49,10 +49,11 @@ export function installStock(app, x){
   async function pullRank(){
     if (!key()) return; lastRank = Date.now(); const s = S(); rank = rank || await readJ("stock/rank.json");
     try { for (let b = 1; b <= 9; b++){ const d = new Date(kstNow().getTime() - b * 864e5), dow = d.getUTCDay(); if (dow === 0 || dow === 6) continue; const day = d.toISOString().slice(0, 10).replace(/-/g, ""); if (rank && rank.day >= day) break;
-        const k = key(); let j = null, t = ""; for (const p of PRICE){ try { t = await get(p + "?serviceKey=" + (/%[0-9A-F]{2}/i.test(k) ? k : encodeURIComponent(k)) + "&resultType=json&numOfRows=4000&pageNo=1&basDt=" + day, 60000); j = JSON.parse(t); break; } catch (e) { if (e.status) t = "<errMsg>HTTP " + e.status + "</errMsg>"; } } if (!j) throw new Error("열쇠를 확인해 주세요 (" + (/<returnAuthMsg>([^<]+)/.exec(t) || /<errMsg>([^<]+)/.exec(t) || [0, "답이 이상함"])[1] + ")");
+        const k = key(); let j = null, t = ""; for (const p of PRICE){ try { t = await get(p + "?serviceKey=" + (/%[0-9A-F]{2}/i.test(k) ? k : encodeURIComponent(k)) + "&resultType=json&numOfRows=4000&pageNo=1&basDt=" + day, 60000); const z = JSON.parse(t); if (!(z.response && z.response.body && z.response.body.items !== undefined)) continue; j = z; break; } catch (e) { if (e.status) t = "<errMsg>HTTP " + e.status + "</errMsg>"; } } if (!j) throw new Error("열쇠를 확인해 주세요 (" + (/<returnAuthMsg>([^<]+)/.exec(t) || /<errMsg>([^<]+)/.exec(t) || [0, "답이 이상함"])[1] + ")");
         const rows = ((((j.response || {}).body || {}).items || {}).item) || []; if (rows.length < 500) continue; rank = Object.assign({ day, at: Date.now() }, ranks(rows, S().watch)); await putJ("stock/rank.json", rank); break; }
+      console.log("주식시세:", rank ? "읽음 " + rank.day : "아직 자료가 없음"); if (rank && deep) await deep.fill();
       s.src["주식시세(금융위원회)"] = { ok: !!rank, n: rank ? 1 : 0, err: rank ? "" : "아직 자료가 없음", at: Date.now() }; }
-    catch (e) { s.src["주식시세(금융위원회)"] = { ok: false, n: 0, err: why(e).replace(key(), "***"), at: Date.now() }; }
+    catch (e) { s.src["주식시세(금융위원회)"] = { ok: false, n: 0, err: why(e).replace(key(), "***"), at: Date.now() }; console.warn("주식시세 못 읽음:", s.src["주식시세(금융위원회)"].err); }
   }
   async function make(slot){
     const s = S(), all = [], seen = new Set();
