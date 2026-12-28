@@ -20,7 +20,7 @@ export function cuesOf(t, o){
   const opt = String(t.key).split("/").map(z => z.trim()), say = o.say || {}, r = o.rate || 1.12, q = z => String(z || "").replace(/[‘’“”'"]/g, "");
   // 때는 채널 원본을 재서 정했다: 0.3초에 묻고, 4·5·6초에 셋 둘 하나, 7.15초에 정답, 10초에 기억법
   return [ { text: q(say.question || opt.join(", ") + ". 맞는 표현은 무엇일까요?"), at: .3, max: 3.55, rate: o.rate ? r : 1, duck: 1 }, { text: "삼!", at: 4.15, max: .82 }, { text: "이!", at: 5.15, max: .82 }, { text: "일!", at: 6.1, max: .82 },
-    { text: q(say.answer || "정답은, " + t.answer + "입니다. " + t.right), at: 7.15, max: 2.75, rate: o.rate ? r : 1, duck: 1 }, { text: q(say.memory || t.memory), at: 10, max: 4.6, rate: o.rate ? r : 1, duck: 1 } ];
+    { text: q(say.answer || "정답은, " + t.answer + "입니다."), at: 7.15, max: 2.75, rate: o.rate ? r : 1, duck: 1 }, { text: q(say.memory || t.memory), at: 10, max: 4.6, rate: o.rate ? r : 1, duck: 1 } ];
 }
 export function captionOf(t){ const tag = String(t.key).split("/").map(z => "#" + z.replace(/\s/g, "")).join(" "); return t.key.split("/").join(" 와 ").replace(" 와 ", " / ") + ", 어느 쪽이 맞을까요?\n\n정답은 ‘" + t.answer + "’\n" + t.memory + "\n\n#맞춤법 #우리말 #말맞춤 " + tag + "\n(AI 진행자와 AI 음성으로 만들었어요)"; }
 
@@ -127,6 +127,7 @@ export function installStudioFinal(app, x){
     catch (e) { console.error("완성본 작업 예외:", String(e.message || e)); } finally { running = false; }
   }
   setTimeout(() => { for (const q of Q()) if (q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "done" && (q.video.style || 1) < STYLE && topicOf(q) && !(x.posted && x.posted(q.key))){ snap(q); q.video = { st: "wait", v: (q.video.v || 1) + 1, tries: 0, why: "채널에 올리신 영상과 다르게 만들어져서 새로 만들어요" }; }   // v364
+    for (const q of Q()) if (q.video && /목소리 검수/.test(q.video.err || "") && /^(wait|error)$/.test(q.video.st)) Object.assign(q.video, { st: "wait", tries: 0, next: 0 });   // 만드는 법을 고쳐 올렸으니 바로 다시
     for (const q of Q()){ for (const z of [q.video, q.article]) if (z && z.st === "making") z.st = "wait"; if (q.status !== "completed" && q.status !== "duplicate" && !q.video && !q.article) prepare(q); } kick(); }, (+x.bootMs || 45000) + 3000); setInterval(kick, 4 * 60000);
 
   const linkOf = async p => p ? await store.sign(p, 7 * 86400) : "";   // 링크는 7일 동안 열린다
