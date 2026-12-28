@@ -2,11 +2,11 @@
    - 밖으로 올리지 않는다. 올리기는 사람이 앱에서 누른다.
    - 클라우드(Supabase)는 잠깐 두는 곳. PC가 가져간 뒤 14일이 지난 것만 치운다. PC가 안 가져간 것은 지우지 않는다. */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import crypto from "node:crypto"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module"; import { installStudioStory } from "./studio-story.js"; import { readWav, writeWav, split, measure, judgeVoice, takeText, sameWords } from "./studio-voice.js";
+import { createRequire } from "node:module"; import { installStudioStory } from "./studio-story.js"; import { readWav, writeWav, split, measure, judgeVoice, takeText, tighten, trim, sameWords } from "./studio-voice.js";
 const STYLE = 2;   // 화면과 목소리 만드는 법의 번호. 올리면 전에 만든 완성본을 새 방식으로 다시 만든다
 const HERE = path.dirname(fileURLToPath(import.meta.url)), wait = ms => new Promise(r => setTimeout(r, ms));
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
-const VOICES = { Gacrux: "성숙하고 또렷한 여성(기본)", Kore: "단단하고 또렷한 여성", Aoede: "가볍고 산뜻한 여성", Leda: "어리고 밝은 여성", Sulafat: "따뜻한 여성", Charon: "차분한 남성", Puck: "밝은 남성", Algieba: "부드러운 남성" };
+const VOICES = { Gacrux: "낮고 성숙한 여성(남자처럼 들릴 수 있음)", Kore: "단단하고 또렷한 여성", Aoede: "가볍고 산뜻한 여성", Leda: "밝고 또렷한 여성(기본)", Sulafat: "따뜻한 여성", Charon: "차분한 남성", Puck: "밝은 남성", Algieba: "부드러운 남성" };
 const THEMES = { navy: "남색(기본)", green: "짙은 초록", wine: "와인색", black: "검정과 노랑" };
 export function optsClean(o){
   const r = {}, n = (v, a, b) => Math.max(a, Math.min(b, +v)); o = o || {};
@@ -35,10 +35,11 @@ export function installStudioFinal(app, x){
 
   /* 한 편의 말을 한 번에 녹음해 자르고 잰다. 기준을 넘지 못하면 다시 녹음하고, 끝내 안 되면 영상을 만들지 않는다 */
   async function record(cues, o, dir, tag){
-    const male = /Charon|Puck|Algieba/.test(o.voice || ""), lines = cues.map(c => c.text), rooms = cues.map(c => c.max * (o.rate && o.rate > 1 ? o.rate : 1)), names = male ? [o.voice, o.voice, o.voice] : [o.voice || "Gacrux", o.voice || "Gacrux", o.voice || "Kore", "Leda"]; let last = [], tries = [];
-    for (let k = 0; k < names.length; k++){ let b; try { b = Buffer.from(await tts(takeText(lines), names[k], { raw: true, fresh: tag + ":" + k }), "base64"); } catch (e) { last = ["녹음하지 못했어요: " + String(e.message || e).slice(0, 140)]; tries.push(names[k] + ": " + last[0]); if (/quota|429|exhaust|rate|unavailable|overload|high demand/i.test(last[0])) await wait(x.fast ? 1 : 25000 * (k + 1)); continue; }
-      const { a, sr } = readWav(b), seg = split(a, sr, lines); if (!seg){ last = ["말을 여섯 토막으로 나눌 수 없어요(" + (a.length / sr).toFixed(1) + "초)"]; tries.push(names[k] + ": " + last[0]); continue; }
-      const M = seg.map(z => measure(z, sr)); last = judgeVoice(M, lines, rooms, male); tries.push(names[k] + ": " + M.map(m => m.hz + "Hz/" + m.sec + "초").join(" ") + (last.length ? " → " + last.join(", ") : " → 통과")); if (last.length) continue;
+    // 전에 쓰던 Gacrux 는 재 보니 124~178Hz 로 낮아서 남자처럼 들렸다. 원본은 203~225Hz 다. 그래서 Leda 를 기본으로 쓴다
+    const male = /Charon|Puck|Algieba/.test(o.voice || ""), lines = cues.map(c => c.text), rooms = cues.map(c => c.max * (o.rate && o.rate > 1 ? o.rate : 1)), names = male ? [o.voice, o.voice, o.voice] : [o.voice || "Leda", o.voice || "Leda", o.voice || "Kore", o.voice || "Leda"]; let last = [], tries = [];
+    for (let k = 0; k < names.length; k++){ const each = k === names.length - 1; let b, B; try { if (each){ B = []; for (const l of lines) B.push(Buffer.from(await tts(l, names[k], { raw: true, fresh: tag + ":" + k }), "base64")); } else b = Buffer.from(await tts(takeText(lines), names[k], { raw: true, fresh: tag + ":" + k }), "base64"); } catch (e) { last = ["녹음하지 못했어요: " + String(e.message || e).slice(0, 140)]; tries.push(names[k] + ": " + last[0]); if (/quota|429|exhaust|rate|unavailable|overload|high demand/i.test(last[0])) await wait(x.fast ? 1 : 25000 * (k + 1)); continue; }
+      const w = readWav(each ? B[0] : b), sr = w.sr, a = w.a; let seg = each ? B.map(z => trim(readWav(z).a, sr)) : split(a, sr, lines); if (!seg){ last = ["말을 여섯 토막으로 나눌 수 없어요(" + (a.length / sr).toFixed(1) + "초)"]; tries.push(names[k] + ": " + last[0]); continue; }
+      seg = seg.map(z => tighten(z, sr)); const M = seg.map(z => measure(z, sr)); last = judgeVoice(M, lines, rooms, male); tries.push(names[k] + ": " + M.map(m => m.hz + "Hz/" + m.sec + "초").join(" ") + (last.length ? " → " + last.join(", ") : " → 통과")); if (last.length) continue;
       seg.forEach((z, i) => { cues[i].file = path.join(dir, "c" + i + ".wav"); fs.writeFileSync(cues[i].file, writeWav(z, sr)); }); console.log("목소리 녹음 " + tries.join(" | ")); return { voice: names[k], hz: [0, 4, 5].map(i => M[i].hz), takes: k + 1 }; }
     console.warn("목소리 검수 탈락 " + tries.join(" | ")); throw new Error("목소리 검수에서 걸렸어요: " + last.join(", "));
   }

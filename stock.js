@@ -66,7 +66,7 @@ export function installStock(app, x){
     ed = Object.assign(c, { day: kstDay(), slot, at: Date.now(), read: all.length }); await putJ("stock/" + ed.day + "_" + (slot === "마감" ? "close" : "open") + ".json", ed); await putJ("stock/last.json", ed); s.last = { day: ed.day, slot, at: ed.at, rev: REV };
     console.log("주식 면(" + slot + "): 읽음", all.length, "· 외국인·기관", c.flow.length, "· 움직인 종목", c.hot.length, "· 상장", c.ipo.length, "· 실적", c.earn.length, "· 증권사", c.report.length, "· 주의", c.caution.length, "· 지운 것", c.cut); console.log("주식 내용:", JSON.stringify({ sum: c.sum.map(z => z.s), flow: c.flow.map(z => [z.who, z.act, z.name, z.s]), hot: c.hot.map(z => [z.name, z.move, z.s]), ipo: c.ipo.map(z => [z.name, z.when, z.price, z.s]), earn: c.earn.map(z => [z.name, z.s]), report: c.report.map(z => [z.name, z.by, z.s]) }).slice(0, 3500));
   }
-  const deep = x.search ? installDeep(app, { S, readJ, putJ, search: x.search, ask, parse, get, key, PRICE, kstDay, kstNow, hasAI, saveDB, news: () => news, getEd: async () => ed = ed || await readJ("stock/last.json"), getDart: async () => (dart = dart || (await readJ("stock/dart.json")) || { items: [] }).items }) : null;
+  const deep = x.search ? installDeep(app, { S, readJ, putJ, search: x.search, ask: x.askLight || ask, parse, get, key, PRICE, kstDay, kstNow, hasAI, saveDB, news: () => news, getEd: async () => ed = ed || await readJ("stock/last.json"), getDart: async () => (dart = dart || (await readJ("stock/dart.json")) || { items: [] }).items }) : null;
   const REV = 2;
   async function tick(force){
     if (busy) return; busy = true; const s = S(), n = kstNow(), h = n.getUTCHours() + n.getUTCMinutes() / 60, wd = n.getUTCDay() % 6 !== 0; try {

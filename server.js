@@ -8024,17 +8024,25 @@ app.post("/api/learn/youtube", async (req,res)=>{
 async function geminiListen(wavB64, jpgs, prompt){
   const key = geminiKey(); if(!key) throw new Error("GEMINI_API_KEY 미설정"); await waitGeminiCooldown(); let last="";
   const parts=[{ inline_data:{ mime_type:"audio/wav", data:wavB64 } }].concat((jpgs||[]).map(d=>({ inline_data:{ mime_type:"image/jpeg", data:d } })),[{ text:prompt }]);
-  for(const mdl of GEM_MODELS){ try{ const r=await fetchTimeout("https://generativelanguage.googleapis.com/v1beta/models/"+mdl+":generateContent",{ method:"POST", headers:{ "Content-Type":"application/json", "x-goog-api-key":key }, body:JSON.stringify({ contents:[{ parts }], generationConfig:{ maxOutputTokens:9000 } }) },150000), d=await r.json();
-    if(d.error){ last=String(d.error.message||""); continue; } const t=((((d.candidates||[])[0]||{}).content||{}).parts||[]).map(p=>p.text||"").join("").trim(); if(t){ try{ recordGeminiUsage(d.usageMetadata); }catch(_){} return t; } last="빈 응답"; }catch(e){ last=String(e.message||e); } }
+  for(const mdl of gemOrder()){ try{ const r=await fetchTimeout("https://generativelanguage.googleapis.com/v1beta/models/"+mdl+":generateContent",{ method:"POST", headers:{ "Content-Type":"application/json", "x-goog-api-key":key }, body:JSON.stringify({ contents:[{ parts }], generationConfig:{ maxOutputTokens:9000 } }) },150000), d=await r.json();
+    if(d.error){ last=String(d.error.message||""); gemFull(mdl, last+" "+JSON.stringify(d.error.details||"")); continue; } gemUsed(mdl); const t=((((d.candidates||[])[0]||{}).content||{}).parts||[]).map(p=>p.text||"").join("").trim(); if(t){ try{ recordGeminiUsage(d.usageMetadata); }catch(_){} return t; } last="빈 응답"; }catch(e){ last=String(e.message||e); } }
   throw new Error("들어 보지 못했어요: "+last.slice(0,160));
 }
-async function geminiText(prompt, maxTok){
+/* 무료로 오래 쓰기(v365). 무료 한도는 모델마다 하루 몇 번으로 따로 정해져 있다. 하루 한도에 걸린 모델은 그날 다시 부르지 않고,
+   자료 정리처럼 가벼운 일은 한도가 넉넉한 작은 모델에 먼저 맡겨 큰 모델을 대화와 판단에 남겨 둔다. 한도는 미국 서부 자정에 풀린다 */
+const _gemDay = { day:"", n:{}, out:{} };
+function gemDay(){ const d = new Date().toLocaleDateString("en-CA",{ timeZone:"America/Los_Angeles" }); if(_gemDay.day!==d){ if(_gemDay.day) console.log("AI 하루 사용 "+_gemDay.day+" "+JSON.stringify(_gemDay.n)+(Object.keys(_gemDay.out).length?" · 한도 찬 모델 "+Object.keys(_gemDay.out).join(", "):"")); _gemDay.day=d; _gemDay.n={}; _gemDay.out={}; } return _gemDay; }
+function gemOrder(light){ const g=gemDay(), L=GEM_MODELS.filter(m=>!g.out[m]), A=L.length?L:GEM_MODELS; return light ? A.filter(m=>/lite/.test(m)).concat(A.filter(m=>!/lite/.test(m))) : A; }
+function gemUsed(m){ const g=gemDay(); g.n[m]=(g.n[m]||0)+1; }
+function gemFull(m, msg){ if(/per.?day|RequestsPerDay|daily/i.test(String(msg||""))){ const g=gemDay(); if(!g.out[m]) console.log("AI 하루 한도 참: "+m+" (오늘 "+(g.n[m]||0)+"번 씀) → 다른 모델로 이어 가요"); g.out[m]=1; } }
+async function askLight(sys, user, max){ if (process.env.ANTHROPIC_API_KEY) return anthropic(sys, user, max); return geminiText(String(sys||"")+"\n\n"+String(user||""), max, { light:true }); }
+async function geminiText(prompt, maxTok, opt){
   const key = geminiKey();
   if (!key) throw new Error("GEMINI_API_KEY 미설정");
   // 무료 한도 쿨다운: 작업 중이면 기다렸다 진행(끊지 않음), 평소엔 즉시 스킵(하머링 방지)
   await waitGeminiCooldown();
   // 모델 목록은 GEM_MODELS 한 곳에서만 바꾼다(v338)
-  const models = GEM_MODELS;
+  const models = gemOrder(opt&&opt.light);
   const want = maxTok || 1200;
   let lastErr=null, rateHits=0, modelsTried=0;
   for (const mdl of models){
@@ -8056,13 +8064,13 @@ async function geminiText(prompt, maxTok){
         if (dj.error){
           lastErr=String(dj.error.message||"");
           const code = dj.error.code || r.status;
-          if (isRateErr(lastErr, code)){ rateHits++; break; }          // 이 모델 한도(429) → 다음 모델(별도 쿼터)로
+          if (isRateErr(lastErr, code)){ rateHits++; gemFull(mdl, lastErr+" "+JSON.stringify(dj.error.details||"")); break; }          // 이 모델 한도(429) → 다음 모델(별도 쿼터)로
           if (attempt===0 && thinkCfg && /think/i.test(lastErr)) continue; // 사고설정 거부 → 같은 모델, 설정 빼고 재시도
           break;                                                            // 그 외 오류 → 다음 모델
         }
         const parts = (((dj.candidates||[])[0]||{}).content||{}).parts||[];
         const text = parts.map(p=>p.text||"").join("").trim();
-        if (text){ gemini429Streak=0; try{ recordGeminiUsage(dj.usageMetadata); }catch(_){} return text; }
+        if (text){ gemini429Streak=0; gemUsed(mdl); try{ recordGeminiUsage(dj.usageMetadata); }catch(_){} return text; }
         lastErr = "빈 응답"; break;
       }catch(e){
         lastErr=String(e.message||e);
@@ -8427,7 +8435,9 @@ async function ttsGemini(text, voiceName, opt){   // opt.raw: 읽는 법과 빈 
   // 출력 mime 예: audio/L16;rate=24000 → rate 파싱
   const mt = inline.mimeType || inline.mime_type || "audio/L16;rate=24000";
   const mr = /rate=(\d+)/.exec(mt); const rate = mr ? +mr[1] : 24000;
-  const wav = pcmToWavBase64(inline.data, rate, 1, 16);
+  // v365: 어떤 모델은 날것 대신 완성된 소리 파일(RIFF)을 준다. 그걸 다시 감싸면 뒤에 붙은 표시까지 소리로 읽혀 끝에서 ‘찍’ 하고 끊긴다
+  const isWav = Buffer.from(inline.data.slice(0,8),"base64").toString("latin1").startsWith("RIFF"), wav = isWav ? inline.data : pcmToWavBase64(inline.data, rate, 1, 16);
+  if (opt&&opt.raw) console.log("음성 받음 "+usedModel+" "+voice+" "+mt+(isWav?" 소리 파일":" 날것")+" "+Math.round(inline.data.length*.75/1024)+"KB");
   if (_ttsCache.size > 200){ const k0=_ttsCache.keys().next().value; _ttsCache.delete(k0); }
   _ttsCache.set(ck, wav);
   return wav;
@@ -9312,7 +9322,7 @@ async function handleInstruction(instruction, source, images, history, shell){
 // ========================= 엔드포인트 =========================
 // v246: 서버에 버전 표기가 없어서 '배포가 됐는지' 확인할 방법이 없었다.
 //   프론트(index.html)의 버전과 맞춰, 루트/헬스체크에서 바로 볼 수 있게 한다.
-const SERVER_VERSION = "v364";
+const SERVER_VERSION = "v365";
 const SERVER_BOOTED_AT = Date.now();
 app.get("/", (req,res)=> res.send("SNS 에이전트 백엔드 "+SERVER_VERSION+" 작동 중 (기동 "+new Date(SERVER_BOOTED_AT).toISOString()+")"));
 // v338: 앱이 '실제로 되는 것'만 된다고 보여주도록, 열쇠가 있는지 여부만 알려준다(값은 보내지 않는다)
@@ -15413,7 +15423,7 @@ const studioStore = (() => {
 })();
 const goheung = installGoheung(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 installTrend(app, { getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), gemKey: () => geminiKey(), models: () => GEM_MODELS, bootMs: process.env.STUDIO_BOOT_MS });
-const stock = installStock(app, { search: q => mindSearch(q), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
+const stock = installStock(app, { askLight, search: q => mindSearch(q), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 const paper = installPaper(app, { local: async h => { await goheung.wait(); return goheung.recent(h); }, getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), store: studioStore, rss: t => flowRss(t), bootMs: process.env.STUDIO_BOOT_MS });
 const studio = installStudioDaily(app, { morning: true, pcJobs: () => goheung.pcJobs(), pcRead: b => goheung.pcRead(b), pcMore: () => paper.pcItems(), pcMoreSaved: id => paper.pcSaved(id), getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai,
   ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), tts: (t, v, o) => ttsGemini(t, v, o), listen: geminiListen, store: studioStore, oldItems: skip => studioOld("&order=item_at.desc&limit=40&offset=" + skip), oldItem: async id => (await studioOld("&payload->>id=eq." + encodeURIComponent(id) + "&limit=1"))[0] || null, fast: !!process.env.STUDIO_FAST, archive: (arr, keep, kind) => trimArchive(arr, keep, kind, null),
@@ -15432,7 +15442,7 @@ async function mindSearch(q){
   if(!out.length && geminiKey()){ try{ const g = await geminiSearch(q+"\n\n한국어로, 확인된 사실만 짧게 정리하라.", 900), src=(g&&g.sources)||[]; n.google=src.length; src.slice(0,4).forEach((s,i)=>out.push({ url:s.uri, text:i ? s.title : String(g.text||"").slice(0,4000) })); }catch(e){ n.google=String(e.message||e).slice(0,60); } }
   console.log("작업실 검색 ‘"+q.slice(0,40)+"’ "+JSON.stringify(n)+" → "+out.length+"건"); return out;
 }
-installStudioCrew(app, { paperHead: () => paper.head(), stockHead: () => stock.head(), sources: t => readSources(t), search: mindSearch, page: async u => String(await fetchPageText(u)||"").replace(/\s+/g," ").slice(0,6000), mayAuto: () => geminiAutoAllowed(),
+installStudioCrew(app, { askLight, aiUse: () => ({ n: Object.values(gemDay().n).reduce((a,b)=>a+b,0), full: Object.keys(gemDay().out), paid: paidModeOn() || !!process.env.ANTHROPIC_API_KEY }), news: async () => { await goheung.wait(); return goheung.recent(72); }, paperHead: () => paper.head(), stockHead: () => stock.head(), sources: t => readSources(t), search: mindSearch, page: async u => String(await fetchPageText(u)||"").replace(/\s+/g," ").slice(0,6000), mayAuto: () => geminiAutoAllowed(),
   judge: (sys, user, max) => process.env.ANTHROPIC_API_KEY && geminiKey() ? geminiText(sys+"\n\n"+user, max) : anthropic(sys, user, max),   // 만든 AI가 제 글을 채점하면 편든다
   getDB: () => DB, saveDB: () => saveDB(), kstDay, kstNow, hasAI: () => capsNow().ai, ask: (sys, user, max) => anthropic(sys, user, max), parse: (t, f) => safeJson(t, f), story: studio.story, goheung, darkList: DP_LIST, env: process.env,
   flow: { scan: () => flowScan(false), list: () => DB.flows || [], channels: FLOW_CH, polish: flowPolish }, notify: text => kakaoNotify(text, APP_URL.replace(/index\.html.*$/, "") + "crew.html"), bootMs: process.env.STUDIO_BOOT_MS });

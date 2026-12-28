@@ -46,5 +46,5 @@ export function installDeep(app, x){
   const want = async (names, h) => { const b = await load(); for (const n of names) if (!(b[n] && Date.now() - b[n].at < h * 36e5) && !queue.includes(n) && busy !== n) queue.push(n); run(); };
   app.post("/api/stock/deep", async (req, res) => { try { const n = str((req.body || {}).name, 30); if (n.length < 2) throw new Error("종목 이름을 적어 주세요"); if (!hasAI()) throw new Error("AI 열쇠가 없어서 할 수 없어요"); if (queue.length > 12) throw new Error("앞에 밀린 종목이 많아요. 조금 뒤에 다시 눌러 주세요."); await want([n], 3); res.json({ ok: true, deep: await view() }); } catch (e) { res.status(400).json({ ok: false, error: String(e.message || e) }); } });
   const view = async () => { const b = await load(); return { list: Object.values(b).sort((p, q) => q.at - p.at), busy, wait: queue.slice(), err: S().deepErr || {} }; };
-  return { daily: ed => want(pick(ed, S().watch, 6), 9), view };
+  return { daily: ed => want(pick(ed, S().watch, Math.max(4, Math.min(6, S().watch.length))), 20)   /* 하루 한 번, 코스피와 네댓 종목 */, view };
 }
