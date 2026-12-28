@@ -55,15 +55,15 @@ export function installStudioStory(app, x){
 
   /* ---- 한지우: 훅 3개 ---- */
   async function makeHooks(it){
-    const s = it.story, t = topicOf(it), n = basisOf(t).length, talk = arr(s.chat).filter(c => c.who === "me").slice(-4).map(c => c.text).join(" / "), past = arr(s.past).slice(-9);
+    const s = it.story, t = topicOf(it), n = basisOf(t).length, talk = arr(s.chat).filter(c => c.who === "me" && !c.q).slice(-4).map(c => c.text).join(" / "), past = arr(s.past).slice(-9);
     let why = "";
     for (let k = 0; k < 3; k++){
       const j = parse(await ask(RULE + " 너는 카피라이터 한지우다. 사람들이 반대로 알고 있는 지점을 한 문장으로 친다.",
         facts(t) + tasteText(t.key) + (past.length ? "\n\n[이미 냈던 훅 — 겹치지 않게] " + past.join(" / ") : "") + (talk ? "\n\n[사장님 말씀 — 이번에 꼭 반영] " + talk : "") + (why ? "\n\n[방금 낸 것의 문제] " + why : "")
         + "\n\n서로 다른 각도의 훅 후보를 정확히 3개 내라. 각도가 겹치면 안 된다(예: 인물의 선택 / 빠진 장면 / 판본이 바뀐 까닭).\n"
-        + '{"hooks":[{"angle":"각도 두세 낱말","hook":"첫 자막이 될 한 문장, 45자 이내","gap":"근거에 실제로 적힌 내용 한 문장","ending":"마지막에 남길 여운 한 문장","basis":[근거 번호]}]}', 1800), null);
+        + '{"hooks":[{"angle":"각도 두세 낱말","hook":"첫 자막이 될 한 문장, 45자 이내","gap":"근거에 실제로 적힌 내용 한 문장","ending":"마지막에 남길 여운 한 문장","basis":[근거 번호]}],"mine":{"n":네가 고른다면 몇 번,"why":"고른 까닭 한 문장","weak":"셋을 놓고 아직 자신 없는 점 한 문장"}}', 2000), null);
       const h = arr(j && j.hooks).slice(0, 3).map(c => ({ angle: str(c.angle, 20), hook: str(c.hook, 80), gap: str(c.gap, 160), ending: str(c.ending, 120), basis: nums(c.basis, n) })), bad = j ? lintHooks(h, n) : ["JSON 형식이 깨졌다"];
-      if (!bad.length){ s.past = past.concat(h.map(c => c.hook)); s.cands = h; delete s.pick; s.st = "pick"; s.readyAt = Date.now(); return; }
+      if (!bad.length){ s.past = past.concat(h.map(c => c.hook)); s.cands = h; s.mine = j.mine && h[+j.mine.n - 1] && str(j.mine.why, 9) ? { n: +j.mine.n, why: str(j.mine.why, 160), weak: str(j.mine.weak, 160) } : null; delete s.pick; s.st = "pick"; s.readyAt = Date.now(); return; }
       why = bad.join(" / ");
     }
     throw new Error("훅을 형식에 맞게 만들지 못했어요: " + why);
@@ -99,6 +99,17 @@ export function installStudioStory(app, x){
     s.wrote = best.L.map(l => l.text); return str(best.j.reply, 500);
   }
 
+  /* ---- 하신 말 알아듣기(v364): 물으시면 답하고, 고치라고 하실 때만 고친다. 전에는 무슨 말을 해도 훅을 버리고 새로 짰다 ---- */
+  async function listen(it){
+    const s = it.story, t = topicOf(it), pick = s.st === "pick", text = s.askText || "", now = pick ? s.cands.map((c, i) => (i+1) + "번 [" + c.angle + "] " + c.hook + " / 근거: " + c.gap).join("\n") : "제목: " + (s.title || "") + "\n" + arr(s.lines).map((l, i) => (i+1) + ". " + l.text).join("\n");
+    const j = parse(await ask("너는 " + (pick ? "카피라이터 한지우" : "대본작가 이서연") + "다. 사장님이 하신 말이 물음인지, 바꿔 달라는 말인지 먼저 가린다. 물음이면 근거에 적힌 것으로 바로 답하고 아무것도 바꾸지 않는다. 근거에 없으면 없다고 말한다. 해요체 한두 문장. JSON만 출력한다.",
+      facts(t) + "\n\n[지금 " + (pick ? "훅 세 개" : "대본") + "]\n" + now + "\n\n[앞선 대화]\n" + arr(s.chat).slice(-7, -1).map(c => (c.who === "me" ? "사장님: " : "나: ") + c.text).join("\n") + "\n\n[사장님 말] " + text + '\n\n{"kind":"' + (pick ? "ask(물음·의견 구함) | pick(하나를 고르심) | new(훅을 바꿔 달라)" : "ask(물음·의견 구함) | edit(대본을 고쳐 달라)") + '","n":고르신 번호,"reply":"물음이면 답, 아니면 어떻게 할지 한 문장"}', 900), null);
+    if (!j || !j.kind || !str(j.reply, 9)) throw new Error("말씀을 알아듣지 못했어요"); const k = String(j.kind), last = arr(s.chat).filter(c => c.who === "me").pop();
+    if (/^pick/.test(k) && pick && s.cands[+j.n - 1]){ say(s, "ai", str(j.reply, 400)); s.pick = +j.n - 1; delete s.askText; return "script"; }
+    if (/^new/.test(k) && pick){ delete s.askText; return "hooks"; } if (/^edit/.test(k) && !pick){ s.st = "draft"; return "revise"; }
+    if (last) last.q = 1; delete s.askText; say(s, "ai", str(j.reply, 600)); return "";   // 물음은 취향이나 고칠 점으로 남기지 않는다
+  }
+
   /* ---- 차례대로 한 가지씩 ---- */
   async function step(it){
     const s = it.story, job = s.todo; s.working = true; saveDB();
@@ -106,9 +117,11 @@ export function installStudioStory(app, x){
       if (job === "hooks"){ const redo = arr(s.cands).length > 0; await makeHooks(it); if (redo) say(s, "ai", "훅을 다시 세 개 냈어요."); }
       else if (job === "script"){ await makeScript(it); }
       else if (job === "revise"){ const r = await makeScript(it, s.askText || ""); say(s, "ai", r || "말씀하신 대로 고쳤어요."); delete s.askText; }
+      else if (job === "listen"){ const n = await listen(it); if (n){ s.todo = n; s.tries = 0; s.err = ""; delete s.working; saveDB(); return; } }
       delete s.todo; s.tries = 0; s.err = ""; console.log("동심파괴 이야기:", it.key, job, "→", s.st);
     } catch (e) {
       s.tries = (s.tries || 0) + 1; s.err = String(e.message || e).slice(0, 300); s.next = Date.now() + 15 * 60000; console.warn("동심파괴 이야기 실패:", it.key, job, s.err);
+      if (job === "listen"){ say(s, "ai", "말씀은 들었는데 답을 만들지 못했어요. " + s.err.slice(0, 140) + " 바꾼 것은 없으니 다시 말해 주세요."); delete s.todo; delete s.askText; s.tries = 0; }
       if (job === "revise"){ say(s, "ai", "지금은 고치지 못했어요. " + s.err.slice(0, 160) + " 대본은 그대로 두었어요."); delete s.todo; delete s.askText; s.tries = 0; }
       else if (s.tries >= 4){ s.st = "error"; s.errAt = job; delete s.todo; }
     }
@@ -165,12 +178,12 @@ export function installStudioStory(app, x){
     const pc = pcState(), me = [], team = [], stuck = [], name = q => "‘" + q.key + "’";
     for (const q of live().slice().reverse()){ const s = q.story, o = (who, text) => ({ id: q.id, who, text });
       if (s.st === "error") stuck.push(o(s.errAt === "film" ? WHO.film : s.errAt === "hooks" ? WHO.hooks : WHO.script, name(q) + " " + (s.errAt === "film" ? "영상을 만들지 못했어요" : "글을 쓰지 못했어요")));
-      else if (s.todo) team.push(o(s.todo === "hooks" ? WHO.hooks : WHO.script, name(q) + (s.todo === "hooks" ? " 훅 세 개 짜는 중" : s.todo === "revise" ? " 대본 고치는 중" : " 대본 쓰는 중")));
+      else if (s.todo) team.push(o(s.todo === "hooks" ? WHO.hooks : WHO.script, name(q) + (s.todo === "listen" ? " 말씀에 답하는 중" : s.todo === "hooks" ? " 훅 세 개 짜는 중" : s.todo === "revise" ? " 대본 고치는 중" : " 대본 쓰는 중")));
       else if (s.st === "pick") me.push(o(WHO.hooks, name(q) + " 훅 세 개 중 하나 고르기")); else if (s.st === "draft") me.push(o(WHO.script, name(q) + " 대본 보고 승인하기"));
       else if (s.st === "approved" || s.st === "making") (s.st === "making" || (pc.on && pc.can) ? team : stuck).push(o(WHO.film, name(q) + (s.st === "making" ? " 영상 만드는 중" + (s.step ? " · " + s.step : "") : pc.on && pc.can ? " 곧 PC에서 만들어요" : " 승인됐는데 PC를 기다려요")));
       else if (s.st === "done" && q.status !== "completed") me.push(o(WHO.film, name(q) + " 완성 영상 확인하고 올리기")); }
-    const kn = Q().filter(q => q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "done"), ke = Q().filter(q => q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "error");
-    if (kn.length) me.push({ who: "말맞춤", tab: "korean", text: "말맞춤 완성본 " + kn.length + "편 확인하기" }); if (ke.length) stuck.push({ id: ke[0].id, who: "말맞춤", text: "말맞춤 " + ke.length + "편을 만들지 못했어요" });
+    const kn = Q().filter(q => q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "done" && !q.video.hold), kh = Q().filter(q => q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "done" && q.video.hold), ke = Q().filter(q => q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "error");
+    if (kn.length) me.push({ who: "말맞춤", tab: "korean", text: "말맞춤 완성본 " + kn.length + "편 확인하기" }); if (kh.length) stuck.push({ id: kh[0].id, who: "말맞춤", text: "말맞춤 " + kh.length + "편이 검수에서 걸렸어요" }); if (ke.length) stuck.push({ id: ke[0].id, who: "말맞춤", text: "말맞춤 " + ke.length + "편을 만들지 못했어요" });
     return { by: WHO.lead, me, team, stuck, pc, taste: taste().length };
   }
   async function tell(){   // 앱 밖으로 부르는 일은 딱 세 가지: 고를 훅, 끝난 영상, PC가 막혔을 때
@@ -190,11 +203,11 @@ export function installStudioStory(app, x){
   app.get("/api/story/board", (req, res) => res.json(Object.assign({ ok: true }, board())));
   app.post("/api/story/start", wrap((req, res, q) => { if (!q) return no(res, "이야기를 찾지 못했어요"); if (q.story && q.story.st !== "drop") return no(res, "이미 시작했어요"); const t = topicOf(q); if (!t || basisOf(t).length < 3) return no(res, "이 이야기는 원전 조사 문서가 없어서 영상으로 만들 수 없어요"); if (!hasAI()) return no(res, "AI 열쇠가 없어서 시작할 수 없어요"); begin(q); send(res, q); }));
   app.post("/api/story/pick", wrap((req, res, q, b) => { const s = q && q.story, n = +b.n; if (!s || s.st !== "pick" || !(s.cands || [])[n]) return no(res, "고를 훅이 없어요"); if (locked(s)) return no(res, locked(s)); s.pick = n; const h = str(b.hook, 80); if (h && h !== s.cands[n].hook){ s.hookEdit = { a: s.cands[n].hook, b: h }; s.cands[n].hook = h; } s.todo = "script"; s.tries = 0; s.next = 0; send(res, q); }));
-  app.post("/api/story/say", wrap((req, res, q, b) => { const s = q && q.story, text = String(b.text || "").trim().slice(0, 800); if (!s || !text) return no(res, "고칠 내용을 적어 주세요"); if (!hasAI()) return no(res, "AI 열쇠가 없어서 고칠 수 없어요"); if (locked(s)) return no(res, locked(s)); if (!/^(pick|draft|approved|done)$/.test(s.st)) return no(res, "지금은 고칠 것이 없어요"); say(s, "me", text); if (s.st === "pick") s.todo = "hooks"; else { s.todo = "revise"; s.askText = text; s.st = "draft"; } s.tries = 0; s.next = 0; send(res, q); }));
+  app.post("/api/story/say", wrap((req, res, q, b) => { const s = q && q.story, text = String(b.text || "").trim().slice(0, 800); if (!s || !text) return no(res, "고칠 내용을 적어 주세요"); if (!hasAI()) return no(res, "AI 열쇠가 없어서 고칠 수 없어요"); if (locked(s)) return no(res, locked(s)); if (!/^(pick|draft|approved|done)$/.test(s.st)) return no(res, "지금은 고칠 것이 없어요"); say(s, "me", text); s.todo = "listen"; s.askText = text; s.tries = 0; s.next = 0; send(res, q); }));
   app.post("/api/story/edit", wrap((req, res, q, b) => { const s = q && q.story, t = arr(b.texts); if (!s || !/^(draft|approved|done)$/.test(s.st)) return no(res, "지금은 고칠 대본이 없어요"); if (locked(s)) return no(res, locked(s)); if (t.length !== s.lines.length) return no(res, "줄 수가 맞지 않아요. 화면을 새로 열어 주세요"); const L = s.lines.map((l, i) => Object.assign({}, l, { text: str(t[i], 80) })); if (L.some(l => l.text.length < 2)) return no(res, "빈 줄이 있어요");
     if (JSON.stringify(L) !== JSON.stringify(s.lines)){ s.lines = L; s.sec = estSec(L); s.v++; s.st = "draft"; s.check = Object.assign({}, s.check, { edited: true }); } send(res, q); }));
   app.post("/api/story/approve", wrap((req, res, q) => { const s = q && q.story; if (!s || s.st !== "draft") return no(res, "승인할 대본이 없어요"); if (locked(s)) return no(res, locked(s)); if (s.sec > 56) return no(res, "읽으면 " + s.sec + "초쯤이라 쇼츠 60초를 넘을 수 있어요. 조금 줄여 주세요");
-    const c = s.cands[s.pick], said = arr(s.chat).filter(z => z.who === "me").map(z => str(z.text, 80)).slice(-4), edits = arr(s.wrote).map((a, i) => ({ a, b: (s.lines[i] || {}).text })).filter(e => e.b && e.a !== e.b).slice(0, 4); if (s.hookEdit) edits.unshift(s.hookEdit);
+    const c = s.cands[s.pick], said = arr(s.chat).filter(z => z.who === "me" && !z.q).map(z => str(z.text, 80)).slice(-4), edits = arr(s.wrote).map((a, i) => ({ a, b: (s.lines[i] || {}).text })).filter(e => e.b && e.a !== e.b).slice(0, 4); if (s.hookEdit) edits.unshift(s.hookEdit);
     const T = taste(), i = T.findIndex(z => z.id === q.id), rec = { id: q.id, key: q.key, hook: c.hook, rejected: s.cands.filter((z, k) => k !== s.pick).map(z => z.hook), said, edits, at: Date.now() }; if (i >= 0) T[i] = rec; else T.push(rec); getDB().storyTaste = T.slice(-30);
     Object.assign(s, { st: "approved", okAt: Date.now(), err: "", pcTries: 0, next: 0 }); send(res, q); }));
   app.post("/api/story/retry", wrap((req, res, q) => { const s = q && q.story; if (!s || s.st !== "error") return no(res, "다시 할 것이 없어요"); const film = s.errAt === "film"; Object.assign(s, { tries: 0, pcTries: 0, next: 0, err: "" }); if (film) s.st = "approved"; else { s.todo = s.errAt === "hooks" ? "hooks" : "script"; s.st = s.todo === "hooks" ? "hooks" : "pick"; } delete s.errAt; send(res, q); }));

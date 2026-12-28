@@ -190,7 +190,7 @@ export function installStudioDaily(app, x){
   const open = st => getDB().studioQueue.filter(q => q.studio === st && q.status !== "completed" && q.status !== "duplicate");
   const tubeV = k => ((((getDB().crew || {}).tube || {})[k]) || {}).videos || [], posted = () => KN_LIST.map(t => t.key).filter(k => onTube(k, tubeV("말맞춤"))).concat(tubePairs(tubeV("말맞춤")));
   let busy = {};
-  const final = installStudioFinal(app, Object.assign({}, x, { find: k => KN_LIST.find(t => t.key === k), nextTopic: async () => { const s = S().korean, used = s.used.map(u => u.key).concat(getDB().studioQueue.filter(q => q.studio === "korean").map(q => q.key), posted()); const t = KN_LIST.find(t => !used.includes(t.key)) || await newKorean(used, ask, parse); s.used.push({ key: t.key, thesis: "", at: Date.now() }); return t; } }));
+  const final = installStudioFinal(app, Object.assign({}, x, { posted: k => !!onTube(k, tubeV("말맞춤")), find: k => KN_LIST.find(t => t.key === k), nextTopic: async () => { const s = S().korean, used = s.used.map(u => u.key).concat(getDB().studioQueue.filter(q => q.studio === "korean").map(q => q.key), posted()); const t = KN_LIST.find(t => !used.includes(t.key)) || await newKorean(used, ask, parse); s.used.push({ key: t.key, thesis: "", at: Date.now() }); return t; } }));
   async function make(st){
     const s = S()[st], db = getDB(), day = kstDay(), seen = db.studioQueue.filter(q => q.studio === st).map(q => q.key);
     let topic, usedKeys = s.used.map(u => u.key).concat(seen, st === "korean" ? posted() : []);

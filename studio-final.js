@@ -2,7 +2,8 @@
    - 밖으로 올리지 않는다. 올리기는 사람이 앱에서 누른다.
    - 클라우드(Supabase)는 잠깐 두는 곳. PC가 가져간 뒤 14일이 지난 것만 치운다. PC가 안 가져간 것은 지우지 않는다. */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import crypto from "node:crypto"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { installStudioStory } from "./studio-story.js";
+import { createRequire } from "node:module"; import { installStudioStory } from "./studio-story.js"; import { readWav, writeWav, split, measure, judgeVoice, takeText, sameWords } from "./studio-voice.js";
+const STYLE = 2;   // 화면과 목소리 만드는 법의 번호. 올리면 전에 만든 완성본을 새 방식으로 다시 만든다
 const HERE = path.dirname(fileURLToPath(import.meta.url)), wait = ms => new Promise(r => setTimeout(r, ms));
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const VOICES = { Gacrux: "성숙하고 또렷한 여성(기본)", Kore: "단단하고 또렷한 여성", Aoede: "가볍고 산뜻한 여성", Leda: "어리고 밝은 여성", Sulafat: "따뜻한 여성", Charon: "차분한 남성", Puck: "밝은 남성", Algieba: "부드러운 남성" };
@@ -17,8 +18,9 @@ export function optsClean(o){
 }
 export function cuesOf(t, o){
   const opt = String(t.key).split("/").map(z => z.trim()), say = o.say || {}, r = o.rate || 1.12, q = z => String(z || "").replace(/[‘’“”'"]/g, "");
-  return [ { text: q(say.question || opt.join(", ") + ". 맞는 표현은 무엇일까요?"), at: .07, max: 2.85, rate: r, duck: 1 }, { text: "삼!", at: 3.1, max: .85 }, { text: "이!", at: 4.1, max: .85 }, { text: "일!", at: 5.1, max: .8 },
-    { text: q(say.answer || "정답은, " + t.answer + "입니다. " + t.right), at: 6.15, max: 4.6, rate: r, duck: 1 }, { text: q(say.memory || t.memory), at: 11.08, max: 3.75, rate: r, duck: 1 } ];
+  // 때는 채널 원본을 재서 정했다: 0.3초에 묻고, 4·5·6초에 셋 둘 하나, 7.15초에 정답, 10초에 기억법
+  return [ { text: q(say.question || opt.join(", ") + ". 맞는 표현은 무엇일까요?"), at: .3, max: 3.55, rate: o.rate ? r : 1, duck: 1 }, { text: "삼!", at: 4.15, max: .82 }, { text: "이!", at: 5.15, max: .82 }, { text: "일!", at: 6.1, max: .82 },
+    { text: q(say.answer || "정답은, " + t.answer + "입니다. " + t.right), at: 7.15, max: 2.75, rate: o.rate ? r : 1, duck: 1 }, { text: q(say.memory || t.memory), at: 10, max: 4.6, rate: o.rate ? r : 1, duck: 1 } ];
 }
 export function captionOf(t){ const tag = String(t.key).split("/").map(z => "#" + z.replace(/\s/g, "")).join(" "); return t.key.split("/").join(" 와 ").replace(" 와 ", " / ") + ", 어느 쪽이 맞을까요?\n\n정답은 ‘" + t.answer + "’\n" + t.memory + "\n\n#맞춤법 #우리말 #말맞춤 " + tag + "\n(AI 진행자와 AI 음성으로 만들었어요)"; }
 
@@ -31,11 +33,23 @@ export function installStudioFinal(app, x){
   const slim = q => { const r = Object.assign({}, q); delete r.hist; r.canUndo = !!(q.hist || []).length; if (r.studio === "korean" && !r.topic) r.topic = topicOf(q) || undefined; if (r.studio === "korean" && r.topic) r.caption = captionOf(r.topic); if (r.story) r.story = story.slim(r.story); return r; };
   const story = installStudioStory(app, Object.assign({}, x, { topicOf, slim: q => slim(q) }));   // 동심파괴 영상(v348)
 
-  async function voice(text, v, file){
-    const key = "tts/" + crypto.createHash("sha1").update(v + "|" + text).digest("hex") + ".wav";
-    const hit = await store.get(key).catch(() => null); if (hit && hit.length > 2000){ fs.writeFileSync(file, hit); return; }
-    let last; for (let k = 0; k < 4; k++){ try { const b = Buffer.from(await tts(text, v), "base64"); fs.writeFileSync(file, b); store.put(key, b, "audio/wav").catch(() => {}); await wait(x.fast ? 1 : 1500); return; } catch (e) { last = e; if (!/quota|429|exhaust|rate|unavailable|overload|high demand|오디오 응답/i.test(String(e.message))) break; await wait(x.fast ? 1 : 25000 * (k + 1)); } }
-    throw new Error("음성을 만들지 못했어요: " + String(last && last.message || last).slice(0, 160));
+  /* 한 편의 말을 한 번에 녹음해 자르고 잰다. 기준을 넘지 못하면 다시 녹음하고, 끝내 안 되면 영상을 만들지 않는다 */
+  async function record(cues, o, dir, tag){
+    const male = /Charon|Puck|Algieba/.test(o.voice || ""), lines = cues.map(c => c.text), rooms = cues.map(c => c.max * (o.rate && o.rate > 1 ? o.rate : 1)), names = male ? [o.voice, o.voice, o.voice] : [o.voice || "Gacrux", o.voice || "Gacrux", o.voice || "Kore", "Leda"]; let last = [], tries = [];
+    for (let k = 0; k < names.length; k++){ let b; try { b = Buffer.from(await tts(takeText(lines), names[k], { raw: true, fresh: tag + ":" + k }), "base64"); } catch (e) { last = ["녹음하지 못했어요: " + String(e.message || e).slice(0, 140)]; tries.push(names[k] + ": " + last[0]); if (/quota|429|exhaust|rate|unavailable|overload|high demand/i.test(last[0])) await wait(x.fast ? 1 : 25000 * (k + 1)); continue; }
+      const { a, sr } = readWav(b), seg = split(a, sr, lines); if (!seg){ last = ["말을 여섯 토막으로 나눌 수 없어요(" + (a.length / sr).toFixed(1) + "초)"]; tries.push(names[k] + ": " + last[0]); continue; }
+      const M = seg.map(z => measure(z, sr)); last = judgeVoice(M, lines, rooms, male); tries.push(names[k] + ": " + M.map(m => m.hz + "Hz/" + m.sec + "초").join(" ") + (last.length ? " → " + last.join(", ") : " → 통과")); if (last.length) continue;
+      seg.forEach((z, i) => { cues[i].file = path.join(dir, "c" + i + ".wav"); fs.writeFileSync(cues[i].file, writeWav(z, sr)); }); console.log("목소리 녹음 " + tries.join(" | ")); return { voice: names[k], hz: [0, 4, 5].map(i => M[i].hz), takes: k + 1 }; }
+    console.warn("목소리 검수 탈락 " + tries.join(" | ")); throw new Error("목소리 검수에서 걸렸어요: " + last.join(", "));
+  }
+  /* 다 만든 영상을 사람처럼 듣고 본다. 만든 쪽이 아니라 완성본에서 소리와 화면을 새로 뽑아 확인한다 */
+  const FF = () => process.env.FFMPEG || path.join(path.dirname(createRequire(import.meta.url).resolve("@ffmpeg-installer/linux-x64/package.json")), "ffmpeg");
+  const ff = a => new Promise((ok, no) => { const p = spawn("nice", ["-n", "15", FF(), "-v", "error", "-y", ...a]); let e = ""; p.stderr.on("data", d => e += d); p.on("error", no); p.on("close", c => c ? no(new Error(e.slice(-200))) : ok()); });
+  async function inspect(file, cues, t, dir, male){
+    if (!x.listen) return null; const wav = path.join(dir, "qc.wav"); await ff(["-i", file, "-ac", "1", "-ar", "16000", wav]); const shots = []; for (const [i, at] of [2, 5.5, 8.5, 12.5].entries()){ const f = path.join(dir, "qc" + i + ".jpg"); await ff(["-ss", String(at), "-i", file, "-frames:v", "1", "-vf", "scale=432:-1", "-q:v", "4", f]); shots.push(fs.readFileSync(f).toString("base64")); }
+    const said = cues.map(c => c.text).join(" "), j = parse(await x.listen(fs.readFileSync(wav).toString("base64"), shots, "너는 올리기 전 마지막 검수자다. 15초 맞춤법 영상의 소리를 끝까지 듣고, 2초·5.5초·8.5초·12.5초 화면 네 장을 본다. 느낀 대로만 적고, 좋게 봐주지 않는다. 배경음악은 일부러 넣은 것이다.\n[읽어야 할 말] " + said + "\n[맞는 답] " + t.answer + "\n\nJSON만 출력한다.\n{\"heard\":\"들리는 말을 그대로 받아 적기\",\"voice\":\"female|male|mixed\",\"choppy\":말이 뚝뚝 끊기거나 토막토막 붙인 것처럼 들리면 true,\"rushed\":너무 급하면 true,\"cut\":말끝이 잘리면 true,\"screen\":[\"글자가 가려짐·잘림·깨짐·오타가 있으면 어디가 어떻게\"],\"feel\":\"처음 보는 사람으로서 가장 아쉬운 점 한 문장(없으면 빈칸)\"}"), null);
+    if (!j || !j.heard) return null; const bad = [], like = sameWords(said, j.heard); if (like < .55) bad.push("대본과 다르게 들려요(“" + str(j.heard, 60) + "”)"); if (!male && j.voice !== "female") bad.push(j.voice === "mixed" ? "목소리가 중간에 바뀌어요" : "남자 목소리로 들려요"); if (male && j.voice === "female") bad.push("여자 목소리로 들려요"); if (j.choppy === true) bad.push("말이 끊겨 들려요"); if (j.rushed === true) bad.push("말이 너무 급해요"); if (j.cut === true) bad.push("말끝이 잘려요");
+    for (const z of (Array.isArray(j.screen) ? j.screen : []).slice(0, 3)) if (str(z, 9).length > 3) bad.push("화면: " + str(z, 90)); return { ok: !bad.length, bad, feel: str(j.feel, 140), heard: str(j.heard, 200), like: +like.toFixed(2) };
   }
   function render(job){ return new Promise((ok, no) => {
     const p = spawn("nice", ["-n", "15", process.execPath, "--max-old-space-size=48", path.join(HERE, "render", "kn-render.mjs"), job], { stdio: ["ignore", "pipe", "pipe"] });
@@ -44,10 +58,13 @@ export function installStudioFinal(app, x){
   async function makeVideo(it){
     const V = it.video, t = topicOf(it), o = optsClean(it.opts), dir = fs.mkdtempSync(path.join(os.tmpdir(), "kn-")); V.st = "making"; V.at = Date.now(); saveDB();
     try {
-      const cues = cuesOf(t, o); for (let i = 0; i < cues.length; i++){ cues[i].file = path.join(dir, "c" + i + ".wav"); await voice(cues[i].text, o.voice || "Gacrux", cues[i].file); }
+      const cues = cuesOf(t, o); const male = /Charon|Puck|Algieba/.test(o.voice || ""), rec = await record(cues, o, dir, it.id + "v" + V.v + "r" + (V.redo || 0));
       const job = path.join(dir, "job.json"), out = path.join(dir, "out.mp4"), poster = path.join(dir, "cover.jpg"); fs.writeFileSync(job, JSON.stringify({ topic: t, opts: o, cues, out, poster }));
-      const r = await render(job), base = "final/" + it.id + "_v" + V.v; await store.put(base + ".mp4", fs.readFileSync(out), "video/mp4"); await store.put(base + ".jpg", fs.readFileSync(poster), "image/jpeg");
-      Object.assign(V, { st: "done", path: base + ".mp4", poster: base + ".jpg", size: r.size, sec: r.sec, doneAt: Date.now(), err: "", tries: 0 }); delete it.saved; console.log("완성 영상:", it.key, "v" + V.v, Math.round(r.size / 1e5) / 10 + "MB", r.sec + "초");
+      const r = await render(job); let qc = null; try { qc = await inspect(out, cues, t, dir, male); } catch (e) { console.warn("검수 못 함:", String(e.message || e).slice(0, 160)); }
+      console.log("검수:", it.key, qc ? (qc.ok ? "통과" : "걸림 " + qc.bad.join(", ")) + " · 들은 말 “" + qc.heard + "”" + (qc.feel ? " · " + qc.feel : "") : "듣지 못함");
+      if (qc && !qc.ok && (V.redo || 0) < 2){ V.redo = (V.redo || 0) + 1; V.st = "wait"; V.next = Date.now() + (x.fast ? 1 : 60000); V.err = "검수에서 걸려 다시 만들어요: " + qc.bad.join(", "); return; }   // 걸리면 두 번까지 스스로 다시 만든다
+      const base = "final/" + it.id + "_v" + V.v; await store.put(base + ".mp4", fs.readFileSync(out), "video/mp4"); await store.put(base + ".jpg", fs.readFileSync(poster), "image/jpeg");
+      Object.assign(V, { st: "done", path: base + ".mp4", poster: base + ".jpg", size: r.size, sec: r.sec, doneAt: Date.now(), err: "", tries: 0, style: STYLE, hold: !!(qc && !qc.ok), qc: Object.assign({ at: Date.now(), hz: rec.hz, takes: rec.takes, heard: !!qc }, qc ? { ok: qc.ok, bad: qc.bad, feel: qc.feel } : { ok: null, bad: [] }) }); delete V.redo; delete it.saved; console.log("완성 영상:", it.key, "v" + V.v, Math.round(r.size / 1e5) / 10 + "MB", r.sec + "초");
     } catch (e) { V.tries = (V.tries || 0) + 1; V.err = String(e.message || e); V.st = V.tries < 4 ? "wait" : "error"; V.next = Date.now() + 15 * 60000; console.warn("완성 영상 실패:", it.key, V.err); }
     finally { fs.rmSync(dir, { recursive: true, force: true }); saveDB(); }
   }
@@ -68,9 +85,9 @@ export function installStudioFinal(app, x){
     const text = it.askNow, talk = (it.chat || []).slice(-9, -1).map(c => (c.who === "me" ? "사장님: " : "너: ") + c.text).join("\n");
     try {
       if (it.studio === "korean"){
-        const t = topicOf(it), sys = "너는 15초 맞춤법 영상을 고치는 편집자다. 사장님 말에서 바꾸라는 것만 바꾼다. 표준국어대사전에 맞는 것만 쓴다. 할 수 없는 것은 할 수 없다고 reply에 솔직히 쓰고 set은 비운다. JSON만 출력한다.";
-        const spec = "[바꿀 수 있는 것]\nwrong·right(예문), scene(첫 화면 상황 한 문장), memory(기억법 한 문장 40자 이내)\nopts.voice: " + JSON.stringify(VOICES) + "\nopts.rate: 말 빠르기 0.9~1.4(지금 " + ((it.opts || {}).rate || 1.12) + ", 천천히는 낮게)\nopts.bgm: 배경음 0~1(지금 " + ((it.opts || {}).bgm ?? .5) + ")\nopts.theme: " + JSON.stringify(THEMES) + "\nopts.scale: 글자 크기 0.8~1.3(지금 " + ((it.opts || {}).scale || 1) + ")\nopts.heads: 장면 제목 4개 배열, opts.foot: 마지막 아래 문구, opts.presenter: 진행자 보이기 true/false\nopts.say: {question, answer, memory} 화면 글은 두고 읽는 말만 바꿀 때(발음이 이상할 때 소리 나는 대로)\nnewTopic: true 면 아예 다른 소재로 바꾼다\n[할 수 없는 것] 길이 15초 바꾸기, 진행자 얼굴·동작 바꾸기, 실제 촬영 영상 넣기, 다른 음악\n맞춤법 정답(answer)이 틀렸다고 하면 스스로 확인해서 정말 틀렸을 때만 newTopic을 쓴다.";
-        const j = parse(await ask(sys, spec + "\n\n[지금 내용] " + JSON.stringify({ key: t.key, answer: t.answer, wrong: t.wrong, right: t.right, scene: t.scene, memory: t.memory, opts: it.opts || {} }) + (talk ? "\n[앞선 대화]\n" + talk : "") + "\n[사장님 말] " + text + '\n\n{"reply":"무엇을 바꿨는지 해요체 한두 문장","set":{바꿀 것만},"newTopic":false}', 1500), null);
+        const t = topicOf(it), sys = "너는 15초 맞춤법 영상을 고치는 편집자다. 사장님이 물으신 것이면 reply 에 답만 하고 set 은 비운다. 바꾸라는 말일 때만 그것만 바꾼다. 표준국어대사전에 맞는 것만 쓴다. 할 수 없는 것은 할 수 없다고 reply에 솔직히 쓰고 set은 비운다. JSON만 출력한다.";
+        const spec = "[바꿀 수 있는 것]\nwrong·right(예문), scene(첫 화면 상황 한 문장), memory(기억법 한 문장 40자 이내)\nopts.voice: " + JSON.stringify(VOICES) + "\nopts.rate: 말 빠르기 0.9~1.4(지금 " + ((it.opts || {}).rate || 1) + ", 천천히는 낮게)\nopts.bgm: 배경음 0~1(지금 " + ((it.opts || {}).bgm ?? .5) + ")\nopts.theme: " + JSON.stringify(THEMES) + "\nopts.scale: 글자 크기 0.8~1.3(지금 " + ((it.opts || {}).scale || 1) + ")\nopts.heads: 장면 제목 4개 배열, opts.foot: 마지막 아래 문구, opts.presenter: 진행자 보이기 true/false\nopts.say: {question, answer, memory} 화면 글은 두고 읽는 말만 바꿀 때(발음이 이상할 때 소리 나는 대로)\nnewTopic: true 면 아예 다른 소재로 바꾼다\n[할 수 없는 것] 길이 15초 바꾸기, 진행자 얼굴·동작 바꾸기, 실제 촬영 영상 넣기, 다른 음악\n맞춤법 정답(answer)이 틀렸다고 하면 스스로 확인해서 정말 틀렸을 때만 newTopic을 쓴다.";
+        const j = parse(await ask(sys, spec + "\n\n[지금 내용] " + JSON.stringify({ key: t.key, answer: t.answer, wrong: t.wrong, right: t.right, scene: t.scene, memory: t.memory, opts: it.opts || {} }) + (it.video && it.video.qc ? "\n[완성본을 직접 듣고 본 결과] " + JSON.stringify(it.video.qc) : "") + (talk ? "\n[앞선 대화]\n" + talk : "") + "\n[사장님 말] " + text + '\n\n{"reply":"물음이면 답, 바꿨으면 무엇을 바꿨는지. 해요체 한두 문장","set":{바꿀 것만},"newTopic":false}', 1500), null);
         if (!j || !j.reply) throw new Error("답을 알아듣지 못했어요");
         const set = j.set && typeof j.set === "object" ? j.set : {}, nt = Object.assign({}, t); let fact = false, touched = false, reply = str(j.reply, 500);
         if (j.newTopic === true || set.newTopic === true){ snap(it); const n = await x.nextTopic(); it.key = n.key; it.topic = n; it.opts = optsClean(it.opts); if (it.opts.say) delete it.opts.say; it.warn = false; touched = true; reply += " 새 소재는 ‘" + n.key + "’예요."; }
@@ -85,7 +102,7 @@ export function installStudioFinal(app, x){
         say(it, "ai", reply);
       } else {
         const A = it.article; if (!A || A.st !== "done") throw new Error("아직 글이 완성되지 않았어요");
-        const j = parse(await ask("너는 옛이야기 칼럼을 고치는 편집자다. 사장님 말에서 바꾸라는 것만 바꾸고 나머지는 그대로 둔다. " + DARK_RULE + " 근거 문서에 없는 사실을 넣어 달라고 하면 넣지 않고 reply에 이유를 쓴다.", "[지금 제목] " + A.title + "\n[지금 글]\n" + A.body + (talk ? "\n[앞선 대화]\n" + talk : "") + "\n[사장님 말] " + text + "\n\n{\"reply\":\"무엇을 바꿨는지 해요체 한두 문장\",\"title\":\"\",\"body\":\"고친 전체 글(바꿀 게 없으면 빈칸)\"}\n\n[근거 문서]\n" + docOf(topicOf(it)), 4500), null);
+        const j = parse(await ask("너는 옛이야기 칼럼을 고치는 편집자다. 사장님이 물으신 것이면 근거 문서로 reply 에 답만 하고 title 과 body 는 비운다. 바꾸라는 말일 때만 그것만 바꾸고 나머지는 그대로 둔다. " + DARK_RULE + " 근거 문서에 없는 사실을 넣어 달라고 하면 넣지 않고 reply에 이유를 쓴다.", "[지금 제목] " + A.title + "\n[지금 글]\n" + A.body + (talk ? "\n[앞선 대화]\n" + talk : "") + "\n[사장님 말] " + text + "\n\n{\"reply\":\"물음이면 답, 바꿨으면 무엇을 바꿨는지. 해요체 한두 문장\",\"title\":\"\",\"body\":\"고친 전체 글(바꿀 게 없으면 빈칸)\"}\n\n[근거 문서]\n" + docOf(topicOf(it)), 4500), null);
         if (!j || !j.reply) throw new Error("답을 알아듣지 못했어요");
         const nb = String(j.body || "").trim(), title = str(j.title, 60) || A.title;
         if ((nb.length > 150 && nb !== A.body) || title !== A.title){ snap(it); it.article = Object.assign({}, A, { title, body: nb.length > 150 ? nb.slice(0, 6000) : A.body, v: (A.v || 1) + 1, doneAt: Date.now() }); delete it.saved; }
@@ -108,7 +125,8 @@ export function installStudioFinal(app, x){
     } while (again); await sweep().catch(e => console.warn("보관 정리:", String(e.message || e))); }
     catch (e) { console.error("완성본 작업 예외:", String(e.message || e)); } finally { running = false; }
   }
-  setTimeout(() => { for (const q of Q()){ for (const z of [q.video, q.article]) if (z && z.st === "making") z.st = "wait"; if (q.status !== "completed" && q.status !== "duplicate" && !q.video && !q.article) prepare(q); } kick(); }, (+x.bootMs || 45000) + 3000); setInterval(kick, 4 * 60000);
+  setTimeout(() => { for (const q of Q()) if (q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "done" && (q.video.style || 1) < STYLE && topicOf(q) && !(x.posted && x.posted(q.key))){ snap(q); q.video = { st: "wait", v: (q.video.v || 1) + 1, tries: 0, why: "채널에 올리신 영상과 다르게 만들어져서 새로 만들어요" }; }   // v364
+    for (const q of Q()){ for (const z of [q.video, q.article]) if (z && z.st === "making") z.st = "wait"; if (q.status !== "completed" && q.status !== "duplicate" && !q.video && !q.article) prepare(q); } kick(); }, (+x.bootMs || 45000) + 3000); setInterval(kick, 4 * 60000);
 
   const linkOf = async p => p ? await store.sign(p, 7 * 86400) : "";   // 링크는 7일 동안 열린다
   const withPoster = async a => { const V = q => q.studio === "dark" ? q.story && q.story.video : q.video, ps = a.map(q => (V(q) || {}).poster).filter(Boolean), m = ps.length ? await store.signMany(ps, 7 * 86400).catch(() => ({})) : {}; return a.map(q => Object.assign(slim(q), V(q) && m[V(q).poster] ? { posterUrl: m[V(q).poster] } : {})); };
@@ -117,12 +135,12 @@ export function installStudioFinal(app, x){
     if (!q || !q.video || !q.video.onPc) return res.json({ ok: false }); q.want = Date.now(); saveDB(); const pc = getDB().pcHelper; return res.json({ ok: false, onPc: true, pcAlive: !!pc && Date.now() - pc.at < 5 * 60000 }); } res.json({ ok: true, video: await linkOf(q.video.path), poster: await linkOf(q.video.poster), v: q.video.v }); } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e) }); } });
   app.post("/api/final/revise", (req, res) => { const b = req.body || {}, q = byId(b.id), text = String(b.text || "").trim().slice(0, 800); if (!q || !text) return res.status(400).json({ ok: false, error: "고칠 내용을 적어 주세요" }); if (!hasAI()) return res.status(400).json({ ok: false, error: "AI 열쇠가 없어서 고칠 수 없어요" }); if (q.askNow) return res.json({ ok: false, error: "앞에 말한 것을 고치는 중이에요" }); say(q, "me", text); q.askNow = text; saveDB(); res.json({ ok: true, item: slim(q) }); kick(); });
   app.post("/api/final/undo", (req, res) => { const q = byId((req.body || {}).id), h = q && (q.hist || []).pop(); if (!h) return res.json({ ok: false, error: "되돌릴 것이 없어요" }); const v = Math.max((q.video || {}).v || 0, (h.video || {}).v || 0); Object.assign(q, { key: h.key, topic: h.topic, opts: h.opts, warn: h.warn }); if (h.article) q.article = h.article; if (h.video){ q.video = h.video; if (!h.video.path) q.video = { st: "wait", v: v + 1, tries: 0 }; } delete q.saved; say(q, "ai", "바로 전 것으로 되돌렸어요."); saveDB(); res.json({ ok: true, item: slim(q) }); kick(); });
-  app.post("/api/final/retry", (req, res) => { const q = byId((req.body || {}).id); if (!q) return res.json({ ok: false }); for (const z of [q.video, q.article]) if (z && z.st !== "done" && z.st !== "making") Object.assign(z, { st: "wait", tries: 0, next: 0, err: "" }); saveDB(); res.json({ ok: true, item: slim(q) }); kick(); });
+  app.post("/api/final/retry", (req, res) => { const q = byId((req.body || {}).id); if (!q) return res.json({ ok: false }); if (q.video && q.video.st === "done" && q.video.hold){ snap(q); q.video = { st: "wait", v: (q.video.v || 1) + 1, tries: 0 }; } for (const z of [q.video, q.article]) if (z && z.st !== "done" && z.st !== "making") Object.assign(z, { st: "wait", tries: 0, next: 0, err: "" }); saveDB(); res.json({ ok: true, item: slim(q) }); kick(); });
   // PC 도우미: 아직 안 가져간 완성본 목록을 받고, 저장했다고 알려 준다
   app.post("/api/pc/list", async (req, res) => { try {
     const b = req.body || {}; getDB().pcHelper = Object.assign({}, getDB().pcHelper, { at: Date.now(), name: str(b.name, 40), folder: str(b.folder, 160) }); const make = story.pcMake(b); saveDB(); const out = [];
     for (const q of Q().filter(q => q.status !== "duplicate" && !q.askNow)){
-      if (q.video && q.video.st === "done" && q.video.path && !(q.saved && q.saved.v === q.video.v)) out.push({ id: q.id, v: q.video.v, day: q.day, kind: "말맞춤", name: q.key, url: await linkOf(q.video.path), ext: "mp4", text: captionOf(topicOf(q)) });
+      if (q.video && q.video.st === "done" && !q.video.hold && q.video.path && !(q.saved && q.saved.v === q.video.v)) out.push({ id: q.id, v: q.video.v, day: q.day, kind: "말맞춤", name: q.key, url: await linkOf(q.video.path), ext: "mp4", text: captionOf(topicOf(q)) });
       if (q.article && q.article.st === "done" && !(q.saved && q.saved.v === q.article.v)) out.push({ id: q.id, v: q.article.v, day: q.day, kind: "동심파괴", name: q.key, url: "", ext: "", text: q.article.title + "\r\n\r\n" + q.article.body.replace(/\r?\n/g, "\r\n") + "\r\n\r\n" + (q.article.tags || []).map(z => "#" + z).join(" ") + "\r\n\r\n참고한 자료\r\n" + (q.article.sources || []).join("\r\n") });
       if (out.length >= 20) break; }
     if (x.pcMore) out.push(...await x.pcMore().catch(() => []));
