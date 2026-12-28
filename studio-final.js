@@ -2,8 +2,8 @@
    - 밖으로 올리지 않는다. 올리기는 사람이 앱에서 누른다.
    - 클라우드(Supabase)는 잠깐 두는 곳. PC가 가져간 뒤 14일이 지난 것만 치운다. PC가 안 가져간 것은 지우지 않는다. */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import crypto from "node:crypto"; import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module"; import { installStudioStory } from "./studio-story.js"; import { readWav, writeWav, split, measure, judgeVoice, takeText, tighten, trim, sameWords } from "./studio-voice.js";
-const STYLE = 2;   // 화면과 목소리 만드는 법의 번호. 올리면 전에 만든 완성본을 새 방식으로 다시 만든다
+import { createRequire } from "node:module"; import { installStudioStory } from "./studio-story.js"; import { readWav, writeWav, split, measure, judgeVoice, takeText, tighten, trim, beat, head, heardAt, sameWords } from "./studio-voice.js";
+const STYLE = 3;   // 화면과 목소리 만드는 법의 번호. 올리면 전에 만든 완성본을 새 방식으로 다시 만든다
 const HERE = path.dirname(fileURLToPath(import.meta.url)), wait = ms => new Promise(r => setTimeout(r, ms));
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const VOICES = { Gacrux: "낮고 성숙한 여성(남자처럼 들릴 수 있음)", Kore: "단단하고 또렷한 여성", Aoede: "가볍고 산뜻한 여성", Leda: "밝고 또렷한 여성(기본)", Sulafat: "따뜻한 여성", Charon: "차분한 남성", Puck: "밝은 남성", Algieba: "부드러운 남성" };
@@ -18,9 +18,9 @@ export function optsClean(o){
 }
 export function cuesOf(t, o){
   const opt = String(t.key).split("/").map(z => z.trim()), say = o.say || {}, r = o.rate || 1.12, q = z => String(z || "").replace(/[‘’“”'"]/g, "");
-  // 때는 채널 원본을 재서 정했다: 0.3초에 묻고, 4·5·6초에 셋 둘 하나, 7.15초에 정답, 10초에 기억법
-  return [ { text: q(say.question || opt.join(", ") + ". 맞는 표현은 무엇일까요?"), at: .3, max: 3.55, rate: o.rate ? r : 1, duck: 1 }, { text: "삼!", at: 4.15, max: .82 }, { text: "이!", at: 5.15, max: .82 }, { text: "일!", at: 6.1, max: .82 },
-    { text: q(say.answer || "정답은, " + t.answer + "입니다."), at: 7.15, max: 2.75, rate: o.rate ? r : 1, duck: 1 }, { text: q(say.memory || t.memory), at: 10, max: 4.6, rate: o.rate ? r : 1, duck: 1 } ];
+  // hit: 말이 터져야 하는 때. 화면 숫자는 4·5·6초에 바뀌고 정답은 7초, 기억법은 9.79초에 나온다(채널 원본을 잰 값)
+  return [ { text: q(say.question || opt.join(", ") + ". 맞는 표현은 무엇일까요?"), at: .3, max: 3.55, rate: o.rate ? r : 1, duck: 1 }, { text: "삼!", at: 4, hit: 4.06, max: .82 }, { text: "이!", at: 5, hit: 5.06, max: .82 }, { text: "일!", at: 6, hit: 6.06, max: .82 },
+    { text: q(say.answer || "정답은, " + t.answer + "입니다."), at: 7.12, hit: 7.18, max: 2.55, rate: o.rate ? r : 1, duck: 1 }, { text: q(say.memory || t.memory), at: 9.88, hit: 9.95, max: 4.7, rate: o.rate ? r : 1, duck: 1 } ];
 }
 export function captionOf(t){ const tag = String(t.key).split("/").map(z => "#" + z.replace(/\s/g, "")).join(" "); return t.key.split("/").join(" 와 ").replace(" 와 ", " / ") + ", 어느 쪽이 맞을까요?\n\n정답은 ‘" + t.answer + "’\n" + t.memory + "\n\n#맞춤법 #우리말 #말맞춤 " + tag + "\n(AI 진행자와 AI 음성으로 만들었어요)"; }
 
@@ -39,13 +39,16 @@ export function installStudioFinal(app, x){
     const male = /Charon|Puck|Algieba/.test(o.voice || ""), lines = cues.map(c => c.text), rooms = cues.map(c => c.max * (o.rate && o.rate > 1 ? o.rate : 1)), names = male ? [o.voice, o.voice, o.voice] : [o.voice || "Leda", o.voice || "Leda", o.voice || "Kore", o.voice || "Leda"]; let last = [], tries = [];
     for (let k = 0; k < names.length; k++){ const each = k === names.length - 1; let b, B; try { if (each){ B = []; for (const l of lines) B.push(Buffer.from(await tts(l, names[k], { raw: true, fresh: tag + ":" + k }), "base64")); } else b = Buffer.from(await tts(takeText(lines), names[k], { raw: true, fresh: tag + ":" + k }), "base64"); } catch (e) { last = ["녹음하지 못했어요: " + String(e.message || e).slice(0, 140)]; tries.push(names[k] + ": " + last[0]); if (/quota|429|exhaust|rate|unavailable|overload|high demand/i.test(last[0])) await wait(x.fast ? 1 : 25000 * (k + 1)); continue; }
       const w = readWav(each ? B[0] : b), sr = w.sr, a = w.a; let seg = each ? B.map(z => trim(readWav(z).a, sr)) : split(a, sr, lines); if (!seg){ last = ["말을 여섯 토막으로 나눌 수 없어요(" + (a.length / sr).toFixed(1) + "초)"]; tries.push(names[k] + ": " + last[0]); continue; }
-      seg = seg.map(z => tighten(z, sr)); const M = seg.map(z => measure(z, sr)); last = judgeVoice(M, lines, rooms, male); tries.push(names[k] + ": " + M.map(m => m.hz + "Hz/" + m.sec + "초").join(" ") + (last.length ? " → " + last.join(", ") : " → 통과")); if (last.length) continue;
-      seg.forEach((z, i) => { cues[i].file = path.join(dir, "c" + i + ".wav"); fs.writeFileSync(cues[i].file, writeWav(z, sr)); }); console.log("목소리 녹음 " + tries.join(" | ")); return { voice: names[k], hz: [0, 4, 5].map(i => M[i].hz), takes: k + 1 }; }
+      const cut = seg.map((z, i) => i > 0 && i < 4 ? beat(z, sr) : head(tighten(z, sr), sr)); seg = cut.map(c => c.seg); const M = seg.map(z => measure(z, sr)); last = judgeVoice(M, lines, rooms, male); cut.forEach((c, i) => { if (c.more) last.push(["셋","둘","하나"][i-1] + "에 다른 소리가 섞였어요"); if (i > 0 && i < 4 && M[i].sec < .08) last.push(["셋","둘","하나"][i-1] + "이 너무 짧아요"); }); tries.push(names[k] + ": " + M.map(m => m.hz + "Hz/" + m.sec + "초").join(" ") + (last.length ? " → " + last.join(", ") : " → 통과")); if (last.length) continue;
+      cut.forEach((c, i) => { if (cues[i].hit) cues[i].at = +(cues[i].hit - c.at / Math.max(1, i > 0 && i < 4 ? 1 : cues[i].rate || 1)).toFixed(3); }); seg.forEach((z, i) => { cues[i].file = path.join(dir, "c" + i + ".wav"); fs.writeFileSync(cues[i].file, writeWav(z, sr)); }); console.log("목소리 녹음 " + tries.join(" | ")); return { voice: names[k], hz: [0, 4, 5].map(i => M[i].hz), takes: k + 1 }; }
     console.warn("목소리 검수 탈락 " + tries.join(" | ")); throw new Error("목소리 검수에서 걸렸어요: " + last.join(", "));
   }
   /* 다 만든 영상을 사람처럼 듣고 본다. 만든 쪽이 아니라 완성본에서 소리와 화면을 새로 뽑아 확인한다 */
   const FF = () => process.env.FFMPEG || path.join(path.dirname(createRequire(import.meta.url).resolve("@ffmpeg-installer/linux-x64/package.json")), "ffmpeg");
   const ff = a => new Promise((ok, no) => { const p = spawn("nice", ["-n", "15", FF(), "-v", "error", "-y", ...a]); let e = ""; p.stderr.on("data", d => e += d); p.on("error", no); p.on("close", c => c ? no(new Error(e.slice(-200))) : ok()); });
+  /* 싱크는 AI의 느낌이 아니라 자로 잰다: 완성본에서 숫자가 바뀌는 프레임과 그 숫자를 말하는 순간을 견준다 */
+  async function syncOf(file, dir){ const raw = path.join(dir, "dig.raw"), wav = path.join(dir, "sync.wav"), w = 60; await ff(["-ss", "3.5", "-t", "7", "-i", file, "-an", "-vf", "fps=24,crop=iw*0.24:ih*0.13:iw*0.38:ih*0.27,scale=60:60,format=gray", "-f", "rawvideo", raw]); await ff(["-i", file, "-ac", "1", "-ar", "24000", wav]); const b = fs.readFileSync(raw), n = w * w, ch = []; for (let i = 1; (i + 1) * n <= b.length; i++){ let d = 0; for (let k = 0; k < n; k++) d += Math.abs(b[i * n + k] - b[(i - 1) * n + k]); if (d / n > 2.5) ch.push(+(3.5 + i / 24).toFixed(3)); }
+    const { a, sr } = readWav(fs.readFileSync(wav)), near = (t, r) => ch.filter(c => Math.abs(c - t) <= r).sort((p, q) => Math.abs(p - t) - Math.abs(q - t))[0], S = [[4, .9, "3"], [5, .9, "2"], [6, .9, "1"], [7, 1.2, "정답"], [9.79, 1.2, "기억법"]].map(([t, r, nm]) => { const v = near(t, .3), s = heardAt(a, sr, t - .12, t + r); return { nm, seen: v || 0, heard: s, gap: v ? +(s - v).toFixed(2) : null }; }), bad = S.filter((z, i) => z.gap == null || z.gap < -.06 || z.gap > (i < 3 ? .16 : .5)).map(z => z.gap == null ? "‘" + z.nm + "’ 화면이 제때 바뀌지 않아요" : "‘" + z.nm + "’ 화면과 말이 " + Math.abs(z.gap).toFixed(2) + "초 어긋나요"); return { S, bad }; }
   async function inspect(file, cues, t, dir, male){
     if (!x.listen) return null; const wav = path.join(dir, "qc.wav"); await ff(["-i", file, "-ac", "1", "-ar", "16000", wav]); const shots = []; for (const [i, at] of [2, 5.5, 8.5, 12.5].entries()){ const f = path.join(dir, "qc" + i + ".jpg"); await ff(["-ss", String(at), "-i", file, "-frames:v", "1", "-vf", "scale=432:-1", "-q:v", "4", f]); shots.push(fs.readFileSync(f).toString("base64")); }
     const said = cues.map(c => c.text).join(" "), j = parse(await x.listen(fs.readFileSync(wav).toString("base64"), shots, "너는 올리기 전 마지막 검수자다. 15초 맞춤법 영상의 소리를 끝까지 듣고, 2초·5.5초·8.5초·12.5초 화면 네 장을 본다. 느낀 대로만 적고, 좋게 봐주지 않는다. 배경음악은 일부러 넣은 것이다.\n[읽어야 할 말] " + said + "\n[맞는 답] " + t.answer + "\n\nJSON만 출력한다.\n{\"heard\":\"들리는 말을 그대로 받아 적기\",\"voice\":\"female|male|mixed\",\"choppy\":말이 뚝뚝 끊기거나 토막토막 붙인 것처럼 들리면 true,\"rushed\":너무 급하면 true,\"cut\":말끝이 잘리면 true,\"screen\":[\"글자가 가려짐·잘림·깨짐·오타가 있으면 어디가 어떻게\"],\"feel\":\"처음 보는 사람으로서 가장 아쉬운 점 한 문장(없으면 빈칸)\"}"), null);
@@ -61,11 +64,12 @@ export function installStudioFinal(app, x){
     try {
       const cues = cuesOf(t, o); const male = /Charon|Puck|Algieba/.test(o.voice || ""), rec = await record(cues, o, dir, it.id + "v" + V.v + "r" + (V.redo || 0));
       const job = path.join(dir, "job.json"), out = path.join(dir, "out.mp4"), poster = path.join(dir, "cover.jpg"); fs.writeFileSync(job, JSON.stringify({ topic: t, opts: o, cues, out, poster }));
-      const r = await render(job); let qc = null; try { qc = await inspect(out, cues, t, dir, male); } catch (e) { console.warn("검수 못 함:", String(e.message || e).slice(0, 160)); }
+      const r = await render(job); const sy = await syncOf(out, dir); console.log("싱크:", it.key, sy.S.map(z => z.nm + " 화면 " + z.seen + " 말 " + z.heard + " 차이 " + z.gap).join(" | ") + (sy.bad.length ? " → " + sy.bad.join(", ") : " → 맞음")); if (sy.bad.length) throw new Error("싱크 검사에서 걸렸어요: " + sy.bad.join(", "));
+      let qc = null; try { qc = await inspect(out, cues, t, dir, male); } catch (e) { console.warn("검수 못 함:", String(e.message || e).slice(0, 160)); }
       console.log("검수:", it.key, qc ? (qc.ok ? "통과" : "걸림 " + qc.bad.join(", ")) + " · 들은 말 “" + qc.heard + "”" + (qc.feel ? " · " + qc.feel : "") : "듣지 못함");
       if (qc && !qc.ok && (V.redo || 0) < 2){ V.redo = (V.redo || 0) + 1; V.st = "wait"; V.next = Date.now() + (x.fast ? 1 : 60000); V.err = "검수에서 걸려 다시 만들어요: " + qc.bad.join(", "); return; }   // 걸리면 두 번까지 스스로 다시 만든다
       const base = "final/" + it.id + "_v" + V.v; await store.put(base + ".mp4", fs.readFileSync(out), "video/mp4"); await store.put(base + ".jpg", fs.readFileSync(poster), "image/jpeg");
-      Object.assign(V, { st: "done", path: base + ".mp4", poster: base + ".jpg", size: r.size, sec: r.sec, doneAt: Date.now(), err: "", tries: 0, style: STYLE, hold: !!(qc && !qc.ok), qc: Object.assign({ at: Date.now(), hz: rec.hz, takes: rec.takes, heard: !!qc }, qc ? { ok: qc.ok, bad: qc.bad, feel: qc.feel } : { ok: null, bad: [] }) }); delete V.redo; delete it.saved; console.log("완성 영상:", it.key, "v" + V.v, Math.round(r.size / 1e5) / 10 + "MB", r.sec + "초");
+      Object.assign(V, { st: "done", path: base + ".mp4", poster: base + ".jpg", size: r.size, sec: r.sec, doneAt: Date.now(), err: "", tries: 0, style: STYLE, hold: !!(qc && !qc.ok), qc: Object.assign({ at: Date.now(), hz: rec.hz, takes: rec.takes, sync: sy.S.slice(0, 3).map(z => z.gap), heard: !!qc }, qc ? { ok: qc.ok, bad: qc.bad, feel: qc.feel } : { ok: null, bad: [] }) }); delete V.redo; delete it.saved; console.log("완성 영상:", it.key, "v" + V.v, Math.round(r.size / 1e5) / 10 + "MB", r.sec + "초");
     } catch (e) { V.tries = (V.tries || 0) + 1; V.err = String(e.message || e); V.st = V.tries < 4 ? "wait" : "error"; V.next = Date.now() + 15 * 60000; console.warn("완성 영상 실패:", it.key, V.err); }
     finally { fs.rmSync(dir, { recursive: true, force: true }); saveDB(); }
   }
@@ -127,7 +131,8 @@ export function installStudioFinal(app, x){
     catch (e) { console.error("완성본 작업 예외:", String(e.message || e)); } finally { running = false; }
   }
   setTimeout(() => { for (const q of Q()) if (q.studio === "korean" && q.status !== "completed" && q.status !== "duplicate" && q.video && q.video.st === "done" && (q.video.style || 1) < STYLE && topicOf(q) && !(x.posted && x.posted(q.key))){ snap(q); q.video = { st: "wait", v: (q.video.v || 1) + 1, tries: 0, why: "채널에 올리신 영상과 다르게 만들어져서 새로 만들어요" }; }   // v364
-    for (const q of Q()) if (q.video && /목소리 검수/.test(q.video.err || "") && /^(wait|error)$/.test(q.video.st)) Object.assign(q.video, { st: "wait", tries: 0, next: 0 });   // 만드는 법을 고쳐 올렸으니 바로 다시
+    for (const q of Q()) if (q.studio === "korean" && /^draft/.test(q.status || "") && q.video && (q.video.style || 1) < STYLE && x.posted && x.posted(q.key)){ q.was = q.status; q.status = "duplicate"; q.dupWhy = "이미 채널에 올리신 소재"; console.log("완성본에서 뺌(이미 올리신 소재):", q.key); }   // 옛 방식 영상이 새것과 섞여 보이지 않게
+    for (const q of Q()) if (q.video && /목소리 검수|싱크 검사/.test(q.video.err || "") && /^(wait|error)$/.test(q.video.st)) Object.assign(q.video, { st: "wait", tries: 0, next: 0 });   // 만드는 법을 고쳐 올렸으니 바로 다시
     for (const q of Q()){ for (const z of [q.video, q.article]) if (z && z.st === "making") z.st = "wait"; if (q.status !== "completed" && q.status !== "duplicate" && !q.video && !q.article) prepare(q); } kick(); }, (+x.bootMs || 45000) + 3000); setInterval(kick, 4 * 60000);
 
   const linkOf = async p => p ? await store.sign(p, 7 * 86400) : "";   // 링크는 7일 동안 열린다

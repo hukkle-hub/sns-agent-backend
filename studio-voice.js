@@ -23,6 +23,15 @@ export function split(a, sr, lines){
   let bg = -1, bv = 1e9; for (let g = need - 1; g < N; g++){ const v = D[need][g] + cost(need, gaps[g][1], e0); if (v < bv){ bv = v; bg = g; } } if (bg < 0) return null; const cut = []; for (let c = need, g = bg; c >= 1; c--){ cut.unshift(gaps[g]); g = B[c][g]; }
   const H = sr * HOP, P = 5, seg = []; for (let i = 0; i <= need; i++){ const f = i ? cut[i-1][1] : s0, t = i < need ? cut[i][0] : e0 + 1; seg.push(a.slice(Math.max(0, Math.round((f - P) * H)), Math.min(a.length, Math.round((t + P * 2) * H)))); } return seg;
 }
+/* 말이 실제로 터지는 순간(모음이 커지는 곳)을 찾는다. 앞에 붙은 숨소리나 잡음은 말의 시작으로 치지 않는다 */
+export function hitOf(a, sr){ const L0 = levels(a, sr), L = L0.map((v, i) => (v + (L0[i-1] ?? v) + (L0[i+1] ?? v)) / 3), pk = Math.max(...L, 1); for (let i = 0; i < L.length; i++) if (L[i] >= pk * .4 && Math.max(L[i+1] || 0, L[i+2] || 0) >= pk * .4) return { i, pk, L }; return { i: 0, pk, L }; }
+/* 셋·둘·하나: 한 글자만 남긴다. 앞은 자음 몫 0.12초까지, 뒤는 소리가 잦아드는 곳까지. at 은 잘라 낸 소리에서 말이 터지는 때(초) */
+export function beat(a, sr){ const { i, pk, L } = hitOf(a, sr), H = Math.round(sr * HOP); let s = i, q = 0; while (s > 0 && i - s < 12 && L[s-1] > pk * .06) s--; let e = i; while (e < L.length - 1 && e - i < 55){ e++; q = L[e] < pk * .1 ? q + 1 : 0; if (q >= 6) break; } const r = a.slice(s * H, Math.min(a.length, (e + 1) * H)), F = Math.round(sr * .012); for (let k = 0; k < F && k < r.length; k++){ r[k] = r[k] * k / F; r[r.length-1-k] = r[r.length-1-k] * k / F; }
+  let more = 0, low = 0; for (let k = e; k < L.length; k++){ if (L[k] < pk * .15) low++; else if (low >= 8 && L[k] > pk * .5){ more = 1; break; } } return { seg: r, at: +((i - s) * HOP).toFixed(3), lead: +(i * HOP).toFixed(2), more }; }
+/* 말머리에 붙은 잡음을 걷어 내고, 말이 터지는 때를 함께 준다 */
+export function head(a, sr){ const { i, pk, L } = hitOf(a, sr), H = Math.round(sr * HOP); let s = i; while (s > 0 && i - s < 18 && L[s-1] > pk * .07) s--; return { seg: s > 1 ? a.slice((s - 1) * H) : a, at: +((i - Math.max(0, s - 1)) * HOP).toFixed(3) }; }
+/* 완성본 소리에서 어느 때 근처의 말이 터지는 순간(초) */
+export function heardAt(a, sr, from, to){ const z = a.slice(Math.max(0, Math.round(from * sr)), Math.round(to * sr)); return +(from + hitOf(z, sr).i * HOP).toFixed(2); }
 /* 앞뒤 빈 소리만 걷어 낸다 */
 export function trim(a, sr){ const L = levels(a, sr), th = floorOf(L), H = Math.round(sr * HOP); let s = 0, e = L.length - 1; while (s < e && L[s] < th) s++; while (e > s && L[e] < th) e--; return a.slice(Math.max(0, (s - 5) * H), Math.min(a.length, (e + 11) * H)); }
 export function measure(a, sr){ const L = levels(a, sr), th = floorOf(L), f = pitch(a, sr); let s = 0, e = L.length - 1; while (s < e && L[s] < th) s++; while (e > s && L[e] < th) e--; let gap = 0, run = 0, peak = 0; for (let i = s; i <= e; i++){ run = L[i] < th ? run + 1 : 0; gap = Math.max(gap, run); } for (const v of a) peak = Math.max(peak, Math.abs(v)); const top = Math.max(...L, 1); return { sec: +((e - s + 1) * HOP).toFixed(2), hz: Math.round(med(f)), gap: +(gap * HOP).toFixed(2), clip: peak >= 32700, cutTail: L.length - 1 - e < 1 && L[L.length - 1] > top * .25 }; }

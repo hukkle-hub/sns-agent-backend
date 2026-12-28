@@ -12,7 +12,7 @@ const THEMES = {
   wine:  { a:"#230a14", b:"#471527", c:"#2a0d18", box:"#5a1d33", cream:"#fbf1ea", gold:"#e2b46c", bar:"#f2846f", ink:"#2b0f1a", brown:"#85562c" },
   black: { a:"#0c0c0c", b:"#1d1d1d", c:"#101010", box:"#2a2a2a", cream:"#ffffff", gold:"#f6c945", bar:"#f6c945", ink:"#141414", brown:"#6b5600" }
 };
-const W = 540, H = 960, SR = 48000, DUR = 15, CUT = [0, 4, 7, 10, 15];
+const W = 540, H = 960, SR = 48000, DUR = 15, CUT = [0, 4, 7, 9.79, 15];
 const clean = s => String(s || "").replace(/\s+/g, " ").trim();
 
 // 낱말 단위로 줄을 나누고, 줄 길이를 고르게 맞춘다. 안 들어가면 글자를 줄인다
@@ -77,7 +77,8 @@ function pcm(file, extra = []){ const r = spawnSync(FF, ["-v","error","-threads"
 export function mix(job, out){
   const N = SR * DUR, bgm = pcm(A("bgm.mp3")), v = new Float32Array(N), duck = new Float32Array(N).fill(1), info = [];
   for (const c of job.cues){
-    let x = pcm(c.file), a = 0, b = x.length; const th = 350; while (a < b && Math.abs(x[a]) < th) a++; while (b > a && Math.abs(x[b-1]) < th) b--; a = Math.max(0, a - 1200); b = Math.min(x.length, b + 2400);
+    let x = pcm(c.file), a = 0, b = x.length;   // 자르기와 맞추기는 studio-voice.js 가 끝냈다. 여기서 또 자르면 때가 어긋난다
+
     const len = (b - a) / SR, rate = Math.min(1.2, Math.max(c.rate || 1, len / c.max)); info.push({ len: +len.toFixed(2), rate: +rate.toFixed(2) });
     if (rate > 1.01 || rate < .99) { x = pcm(c.file, ["-af", `atrim=${a/SR}:${b/SR},atempo=${rate.toFixed(3)}`]); a = 0; b = x.length; }
     let s = 0, m = 1; for (let i = a; i < b; i++){ s += x[i] * x[i]; m = Math.max(m, Math.abs(x[i])); } const g = Math.min(.92 * 32767 / m, 5200 / Math.sqrt(s / Math.max(1, b - a)));
@@ -95,7 +96,7 @@ async function main(){
   if (step === "mix"){ console.log("MIX " + JSON.stringify(mix(job, wav))); return; }
   const t0 = Date.now(), run = k => { const r = spawnSync(process.execPath, ["--max-old-space-size=64", fileURLToPath(import.meta.url), process.argv[2], k], { encoding: "utf8" }); if (r.status !== 0) throw new Error((r.stderr || "").replace(/^FAIL /, "").slice(-300) || k + " 실패"); return r.stdout.trim(); };
   run("draw"); const m = run("mix");
-  fs.writeFileSync(J("list.txt"), [4, 1, 1, 1, 3, 5].map((d, i) => "file 's" + i + ".png'\nduration " + d).join("\n") + "\nfile 's5.png'\n");
+  fs.writeFileSync(J("list.txt"), [4, 1, 1, 1, 2.79, 5.21].map((d, i) => "file 's" + i + ".png'\nduration " + d).join("\n") + "\nfile 's5.png'\n");
   const inp = ["-f","concat","-safe","0","-i",J("list.txt"),"-i",J("t0.png"),"-i",J("t1.png"),"-i",wav]; let f = "[0:v]fps=24,format=yuv420p[v0]", last = "v0";
   if (o.presenter !== false) [[0,0,4],[1,4,7],[2,7,15.1]].forEach(([p, a, z], i) => { inp.push("-i", J("p" + p + ".png")); const n = "v" + (i + 1); f += ";[" + last + "][" + (4 + i) + ":v]overlay=x=412:y='836+3*sin(2.4*t)':eval=frame:enable='gte(t," + a + ")*lt(t," + z + ")'[" + n + "]"; last = n; });
   const fi = 4 + (o.presenter !== false ? 3 : 0); inp.push("-i", J("foot.png")); f += ";[" + last + "][" + fi + ":v]overlay=0:0[vf];[1:v]format=yuv420p,loop=-1:1:0,setpts=N/24/TB[k];[k][2:v]overlay=x='-984+984*t/15':y=0:eval=frame[bar];[vf][bar]overlay=x=48:y=1892:shortest=1[vz]"; last = "vz";   // 아래 글씨와 막대는 진행자 위로
